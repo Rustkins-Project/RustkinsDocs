@@ -85,7 +85,7 @@ Au niveau fonctionnel :
 | **V2 — CI/CD distribuée** | Élargir les usages de production | Secrets, isolation avancée, cache, services/sidecars, matrix, reprise après incident, déploiements Swarm/Kubernetes |
 | **V3 — Plateforme avancée** | Simplifier et optimiser l'expérience | Registry, templates, bibliothèque de jobs, indicateurs et optimisation, gestion avancée des ressources |
 
-**V0 à V3 sont des versions du produit ; la numérotation des contrats YAML est alignée sur la version produit qui les introduit, mais leurs cycles de version sont distincts.** Les échéances et l'avancement réel sont suivis dans les référentiels opérationnels du projet, pas déduits de ce tableau.
+Les échéances et l'avancement réel sont suivis dans les référentiels opérationnels du projet, pas déduits de ce tableau.
 
 Le scénario commercial prévoit une bêta V1 au premier semestre 2027, une V2 commercialisable en juillet et une V3 en fin d'année. Le prévisionnel anticipe l'effet de la V3 sur les ventes à partir de 2028.
 

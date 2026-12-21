@@ -39,7 +39,9 @@ Les domaines documentaires sont regroupés dans `docs/`. L'index `INDEX.md`, les
   Point d'entrée : [index de gestion de projet](../project-management/README.md) ; les règles sont réparties par thème dans ce dossier.
 - `research/` : études exploratoires et POC sans caractère officiel.
 
-**Ne pas dédoubler les documents par version par défaut.** Utiliser `applies_to` dans les documents de connaissance et les ADR ; conserver des spécifications versionnées lorsque le contrat diffère. La **version YAML d'un pipeline** est distincte de la **version du produit**, même si la numérotation est alignée sur la version du produit qui introduit chaque contrat (V0/v0, V1/v1, V2/v2). Un produit peut prendre en charge plusieurs contrats ; une nouvelle version produit n'impose pas un nouveau contrat YAML.
+**Ne pas dédoubler les documents par version par défaut.** Utiliser `applies_to` dans les documents de connaissance et les ADR ; conserver des spécifications versionnées lorsque le contrat diffère.
+
+**Versionnement des pipelines.** La numérotation des contrats YAML commence à `0` et suit la version du produit qui les introduit. Une nouvelle version du produit n'impose pas un nouveau contrat si le format reste inchangé. Le contrat YAML reste identifié indépendamment de la version de l'application. La rétrocompatibilité est définie dans chaque [spécification YAML](../specifications/README.md#formats-de-pipeline).
 
 ## 3. Niveaux d'autorité
 

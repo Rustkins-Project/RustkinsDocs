@@ -13,13 +13,9 @@ Cet index permet de localiser la **documentation officielle**, les **décisions*
 
 ## Spécifications YAML des pipelines
 
-La numérotation des contrats YAML est alignée sur la version du produit qui les introduit. Ces deux versions restent des concepts distincts : une version du produit peut prendre en charge plusieurs contrats YAML.
-
-| Version du produit | Version YAML | Document |
-| --- | --- | --- |
-| V0 | v0 | [Spécification YAML v0](docs/specifications/pipeline/yaml-v0.md) |
-| V1 | v1 | [Spécification YAML v1](docs/specifications/pipeline/yaml-v1.md) |
-| V2 | v2 | [Spécification YAML v2](docs/specifications/pipeline/yaml-v2.md) |
+- [Spécification YAML v0](docs/specifications/pipeline/yaml-v0.md)
+- [Spécification YAML v1](docs/specifications/pipeline/yaml-v1.md)
+- [Spécification YAML v2](docs/specifications/pipeline/yaml-v2.md)
 
 ## Architecture et conception technique
 

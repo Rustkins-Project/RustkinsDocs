@@ -78,7 +78,7 @@ Le YAML est d'abord parsé comme un objet, puis passé au schéma. Signaler prop
 - `all` doit être **la seule valeur** du tableau.
 - La liste autorisée doit avoir **une source de vérité explicite dans la configuration Python** ; garder les contraintes structurelles et le motif de format dans les schémas.
 - Appliquer la règle aux quatre catégories `DOC`, `ADR`, `KNOW`, `RUN`.
-- Ne pas confondre `applies_to` (versions **du produit Rustkins**) avec `specification_version` (version éventuelle d'un contrat YAML, notamment la chaîne `"0"` pour le premier contrat).
+- `specification_version` reste une chaîne facultative, notamment `"0"` pour le premier contrat (voir les [conventions de métadonnées](../conventions/knowledge-management.md#5-formats-markdown)).
 
 ### 3.3 Identifiants et templates
 

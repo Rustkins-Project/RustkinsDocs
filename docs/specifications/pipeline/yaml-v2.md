@@ -1,21 +1,19 @@
 ---
 id: DOC-0019
-title: "Rustkins Pipeline Specification v2 (V2 Scope)"
+title: "Rustkins Pipeline Specification v2"
 type: specification
 status: approved
-summary: "Format YAML v2 pour Rustkins V2 : secrets, conditions when, matrix, services, cache et environnements de déploiement."
+summary: "Format YAML v2 : secrets, conditions when, matrix, services, cache et environnements de déploiement."
 topics: [pipeline, yaml, secrets, matrix, cache]
 applies_to: [V2]
 specification_version: "2"
 ---
 
-# Rustkins Pipeline Specification v2 (V2 Scope)
+# Rustkins Pipeline Specification v2
 
 ## 1. Introduction
 
 Ce document décrit la version 2 de la spécification YAML des pipelines Rustkins.
-
-Cette version correspond au périmètre fonctionnel de la V2 du produit Rustkins.
 
 La version 2 étend la version 1 avec les fonctionnalités nécessaires à une plateforme CI/CD avancée :
 

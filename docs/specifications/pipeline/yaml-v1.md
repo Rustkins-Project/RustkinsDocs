@@ -1,21 +1,19 @@
 ---
 id: DOC-0018
-title: "Rustkins Pipeline Specification v1 (V1 Scope)"
+title: "Rustkins Pipeline Specification v1"
 type: specification
 status: approved
-summary: "Format YAML v1 pour Rustkins V1 : variables, déclenchement API, ressources, artéfacts, run_if et retry après perte du Worker."
+summary: "Format YAML v1 : variables, déclenchement API, ressources, artéfacts, run_if et retry après perte du Worker."
 topics: [pipeline, yaml, resources, artifacts, retry]
 applies_to: [V1]
 specification_version: "1"
 ---
 
-# Rustkins Pipeline Specification v1 (V1 Scope)
+# Rustkins Pipeline Specification v1
 
 ## 1. Introduction
 
 Ce document décrit la version 1 de la spécification YAML des pipelines Rustkins.
-
-Cette version correspond au périmètre fonctionnel de la V1 du produit Rustkins.
 
 La version 1 étend la version 0 avec des fonctionnalités nécessaires à un usage en équipe :
 

@@ -898,7 +898,7 @@ Snapshot immuable d'un YAML.
 | `git_sha` | SHA Git |
 | `yaml_hash` | Hash du YAML |
 | `yaml_content` | YAML brut |
-| `specification_version` | Version du contrat YAML, distincte de la version du produit |
+| `specification_version` | Version déclarée dans le champ YAML `version` |
 | `validation_status` | `valid` ou `invalid` |
 | `validation_errors_json` | Erreurs de validation |
 

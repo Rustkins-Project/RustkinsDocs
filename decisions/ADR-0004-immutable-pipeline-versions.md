@@ -19,7 +19,7 @@ Le fichier YAML d'un dépôt change au fil des commits. Relire sa version couran
 
 ## Décision
 
-- La définition utilisée pour une exécution est figée dans une `PipelineVersion` liée à la révision Git et au contenu YAML validé. Elle conserve la version du contrat YAML, distincte de la version du produit Rustkins.
+- La définition utilisée pour une exécution est figée dans une `PipelineVersion` liée à la révision Git et au contenu YAML validé. Elle conserve la version déclarée dans le champ YAML `version`.
 - Un `PipelineRun` référence exactement une `PipelineVersion`. Plusieurs runs peuvent réutiliser la même version ; une évolution du YAML produit une nouvelle version sans modifier les précédentes.
 - Le Scheduler construit et évalue le DAG à partir de cette version, y compris après reprise ou retry. Les états d'exécution restent dans les entités runtime mutables.
 - Cette ADR fixe l'invariant d'immuabilité, pas la représentation physique des jobs ou des steps : le modèle V0 et le modèle V1 peuvent différer.

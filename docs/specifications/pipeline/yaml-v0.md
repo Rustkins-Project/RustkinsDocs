@@ -1,15 +1,15 @@
 ---
 id: DOC-0017
-title: "Rustkins Pipeline Specification v0 (V0 Scope)"
+title: "Rustkins Pipeline Specification v0"
 type: specification
 status: approved
-summary: "Contrat du format de pipeline YAML v0 de Rustkins V0 : déclencheurs, jobs, dépendances, image d'exécution et steps."
+summary: "Contrat du format de pipeline YAML v0 : déclencheurs, jobs, dépendances, image d'exécution et steps."
 topics: [pipeline, yaml, jobs, triggers]
 applies_to: [V0]
 specification_version: "0"
 ---
 
-# Rustkins Pipeline Specification v0 (V0 Scope)
+# Rustkins Pipeline Specification v0
 
 ## 1. Introduction
 
@@ -22,8 +22,6 @@ Le fichier pipeline constitue l'interface publique du moteur CI. Il définit :
 * les dépendances entre les jobs ;
 * l'environnement d'exécution des jobs ;
 * les étapes exécutées dans chaque job.
-
-Cette spécification correspond au périmètre fonctionnel de la V0 de Rustkins.
 
 ---
 
@@ -567,7 +565,7 @@ PipelineDefinition {
 
 ## 17. Schéma logique de la spécification
 
-Le schéma ci-dessous décrit la structure attendue d'un pipeline Rustkins v0 (périmètre V0).
+Le schéma ci-dessous décrit la structure attendue d'un pipeline Rustkins v0.
 
 ### Structure générale
 

@@ -204,7 +204,7 @@ Created for one Git SHA.
 Stores
 
 -   YAML
--   YAML specification version (v0 or v1 in product V1)
+-   YAML specification version (declared by the pipeline)
 -   validation result
 -   hash
 
@@ -590,8 +590,7 @@ LogEvent is a transient RabbitMQ/SSE message and has no database key.
 
 -   `pipeline_id`, `git_sha`: owning Pipeline and Git revision.
 -   `yaml_hash`, `yaml_content`: content hash and original source.
--   `specification_version`: top-level YAML `version`, independently of
-    the product version; product V1 accepts YAML v0 and v1; `0` is a valid explicit version.
+-   `specification_version`: top-level YAML `version`; `0` is a valid explicit version.
 -   `validation_status`, `validation_errors_json`: validation outcome
     and structured errors.
 -   `created_at`: immutable snapshot creation.
