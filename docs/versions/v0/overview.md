@@ -32,18 +32,25 @@ Dépôt Git public
 À la fin de la V0, Rustkins doit être capable d'exécuter ce pipeline :
 
 ```yaml
+version: 0
+name: Backend CI
+on:
+  manual: {}
 jobs:
   build:
     image: node:22
     steps:
-      - npm install
-      - npm run build
+      - name: Install dependencies
+        run: npm install
+      - name: Build application
+        run: npm run build
 
   test:
     image: node:22
     needs: [build]
     steps:
-      - npm test
+      - name: Run tests
+        run: npm test
 ```
 
 La V0 doit rester volontairement limitée. L'objectif n'est pas encore de faire un concurrent complet de GitHub Actions ou GitLab CI, mais de prouver que le moteur interne fonctionne correctement.
@@ -63,7 +70,7 @@ La V0 doit rester volontairement limitée. L'objectif n'est pas encore de faire 
 
 #### Moteur de pipeline
 
-- Parser YAML Rustkins.
+- Parser YAML Rustkins (`version: 0`).
 - Validation du schéma YAML.
 - Gestion de variables simples.
 - Détection des erreurs de configuration.
@@ -473,7 +480,7 @@ par RabbitMQ de `job.finished` ; un refus de démarrage est acquitté sans
 exécution. Aucun registre de déduplication ni spool durable n'est tenu
 sur le Worker.
 
-La V0 ne possède pas l'option YAML v2 `retry.worker_loss`. Si le
+La V0 ne possède pas l'option YAML v1 `retry.worker_loss`. Si le
 Worker disparaît après l'autorisation sans résultat confirmé, le
 Scheduler passe le job et le run à `indeterminate` et bloque les jobs
 dépendants. Un `job.finished` tardif authentifié peut résoudre cet état.

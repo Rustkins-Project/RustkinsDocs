@@ -40,7 +40,7 @@ applies_to: [all]
 | Logs temps réel (SSE tail) | Moyen | Reconnexion, multi-client, rattrapage du déjà-écrit à la connexion. Tu peux le **couper au MVP** (logs après coup) et l'ajouter ensuite. |
 | Scheduling resource-aware (admission CPU/RAM) | Moyen | Compteur de capacité nœud, réservation/libération. Sans ça tu sur-souscris le nœud. |
 | Annulation (kill in-flight) | Moyen | Message kill → tuer les containers en cours → drainer la ready-queue. Propagation pas triviale. |
-| At-least-once + clé d'idempotence | Moyen | Le Scheduler autorise une seule exécution par tentative. Après perte du Worker autorisé, le YAML v2 permet une nouvelle tentative uniquement avec `retry.worker_loss: unsafe` ; elle peut répéter les effets externes du job. |
+| At-least-once + clé d'idempotence | Moyen | Le Scheduler autorise une seule exécution par tentative. Après perte du Worker autorisé, le YAML v1 permet une nouvelle tentative uniquement avec `retry.worker_loss: unsafe` ; elle peut répéter les effets externes du job. |
 | Webhook trigger (HMAC) | Faible | Vérif signature. Petit mais obligatoire pour Git. |
 | Auth UI (JWT) | Faible/Moyen | Login + middleware. |
 | API tokens scopés (trigger machine) | Faible | Tokens par projet. |

@@ -253,13 +253,13 @@ queue retains it until the Scheduler commits and ACKs. If the Worker
 dies before confirmation, the Scheduler checks whether start
 authorization was committed. An unauthorized attempt can be
 reassigned; an authorized attempt becomes `indeterminate` without
-automatic retry by default. With YAML v2 `retry.worker_loss: unsafe`,
+automatic retry by default. With YAML v1 `retry.worker_loss: unsafe`,
 the Scheduler may create a new attempt after Worker loss. No local
 spool survives a restart.
 
 The Scheduler retries by default only failures known to precede start
 authorization. An authorized attempt without a confirmed outcome
-becomes `indeterminate`. An explicit YAML v2
+becomes `indeterminate`. An explicit YAML v1
 `retry.worker_loss: unsafe` permits a new attempt after Worker loss;
 the previous attempt remains in the audit history and may have
 produced external effects.
@@ -301,7 +301,7 @@ and retains only the in-memory state of its active jobs.
 An attempt is authorized at most once. By default, the Scheduler does
 not create another attempt when an authorized outcome is unknown. A
 late `job.finished` from the same attempt can resolve `indeterminate`.
-YAML v2 `retry.worker_loss: unsafe` is the explicit exception.
+YAML v1 `retry.worker_loss: unsafe` is the explicit exception.
 
 ------------------------------------------------------------------------
 
@@ -329,7 +329,7 @@ Typical infrastructure failures:
 
 Only failures known to precede start authorization follow the default
 automatic retry policy. After authorization, a lost result cannot be
-assumed safe to replay. YAML v2 `retry.worker_loss: unsafe` explicitly
+assumed safe to replay. YAML v1 `retry.worker_loss: unsafe` explicitly
 opts into that risk for Worker loss.
 
 Business failures (tests, compilation, commands) do not trigger retries.
@@ -340,7 +340,7 @@ Business failures (tests, compilation, commands) do not trigger retries.
 
 -   One Worker executes one JobRun at a time per reserved slot.
 -   Each attempt is assigned to one Worker. Heartbeat loss after start
-    authorization creates no new attempt by default; YAML v2
+    authorization creates no new attempt by default; YAML v1
     `retry.worker_loss: unsafe` explicitly allows one. An isolated
     Worker may still be executing the original attempt.
 -   Each attempt owns at most one Docker job container.

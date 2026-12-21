@@ -13,13 +13,9 @@ Cet index permet de localiser la **documentation officielle**, les **décisions*
 
 ## Spécifications YAML des pipelines
 
-Attention : **version de spécification YAML ≠ version du produit**.
-
-| Version du produit | Version YAML | Document |
-| --- | --- | --- |
-| V0 | v1 | [Spécification YAML v1](docs/specifications/pipeline/yaml-v1.md) |
-| V1 | v2 | [Spécification YAML v2](docs/specifications/pipeline/yaml-v2.md) |
-| V2 | v3 | [Spécification YAML v3](docs/specifications/pipeline/yaml-v3.md) |
+- [Spécification YAML v0](docs/specifications/pipeline/yaml-v0.md)
+- [Spécification YAML v1](docs/specifications/pipeline/yaml-v1.md)
+- [Spécification YAML v2](docs/specifications/pipeline/yaml-v2.md)
 
 ## Architecture et conception technique
 

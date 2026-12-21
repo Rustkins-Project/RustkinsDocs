@@ -163,7 +163,7 @@ runtime failures are classified: an optional job may end in `warning`
 instead of failing the PipelineRun.
 
 `retry_worker_loss` is also immutable (`never` by default, `unsafe` only
-when explicitly declared in YAML v2). The Scheduler reads it before
+when explicitly declared in YAML v1). The Scheduler reads it before
 deciding whether an authorized Worker loss may create a new attempt.
 
 ------------------------------------------------------------------------

@@ -100,7 +100,7 @@ Un worker plein en permanence n'est pas un problème en soi : c'est le **temps d
 
 Une installation est dimensionnée pour son pic. Déplacer les travaux non urgents hors des heures de pointe (nuit, pause de midi) réduit ce pic, donc le nombre de workers nécessaires.
 
-Piste : un déclencheur planifié (`schedule`, expression cron) pour les tâches non interactives : builds nocturnes, analyses de dépendances, nettoyages. Ce déclencheur **n'existe dans aucune spécification actuelle** (YAML v3 : `push`, `pull_request`, `manual`, `api`).
+Piste : un déclencheur planifié (`schedule`, expression cron) pour les tâches non interactives : builds nocturnes, analyses de dépendances, nettoyages. Ce déclencheur **n'existe dans aucune spécification actuelle** (YAML v2 : `push`, `pull_request`, `manual`, `api`).
 
 ### 3.5 Ne pas exécuter ce qui est inutile
 
@@ -113,11 +113,11 @@ Piste : un déclencheur planifié (`schedule`, expression cron) pour les tâches
     mode: cancel-previous   # ou queue (attendre la fin du run en cours)
     scope: pipeline         # ou job : n'annuler que le même job
   ```
-- **Filtres de chemins** (piste) : ne déclencher un pipeline que si certains fichiers ont changé. YAML v3 filtre les branches et les tags, pas les chemins.
+- **Filtres de chemins** (piste) : ne déclencher un pipeline que si certains fichiers ont changé. YAML v2 filtre les branches et les tags, pas les chemins.
 
 ### 3.6 Réutiliser plutôt que recalculer : le cache
 
-Le cache déclaratif de YAML v3 ([§23](../../specifications/pipeline/yaml-v3.md#23-cache)) évite de retélécharger et recompiler les dépendances. Sa clé basée sur le hash des fichiers verrous règle la question de l'invalidation. La spécification du cache n'est pas terminée : elle **ne définit pas encore de durée d'expiration ni de taille maximale**, sans lesquelles le stockage du cache croît sans limite. Proposition : expiration par défaut **7 jours sans utilisation**, et quota par projet, tous deux configurables.
+Le cache déclaratif de YAML v2 ([§23](../../specifications/pipeline/yaml-v2.md#23-cache)) évite de retélécharger et recompiler les dépendances. Sa clé basée sur le hash des fichiers verrous règle la question de l'invalidation. La spécification du cache n'est pas terminée : elle **ne définit pas encore de durée d'expiration ni de taille maximale**, sans lesquelles le stockage du cache croît sans limite. Proposition : expiration par défaut **7 jours sans utilisation**, et quota par projet, tous deux configurables.
 
 ### 3.7 Stockage : des options, des valeurs par défaut raisonnables
 
@@ -195,7 +195,7 @@ Constats dans la documentation :
 | Comparaison ressources réservées / consommées et suggestion de dimensionnement | ARCH-06 | Haute |
 | Validation et fusion de l'[ADR-0001](../../../decisions/ADR-0001-worker-scheduler-communication.md) (workers sans accès à PostgreSQL) | `decisions/` | Haute : sécurité |
 | Rétention des logs configurable (60 jours par défaut, déjà défini) | ARCH-03 | Basse |
-| Expiration (7 jours proposés) et quota du cache | YAML v3 §23 | Moyenne |
+| Expiration (7 jours proposés) et quota du cache | YAML v2 §23 | Moyenne |
 | État `draining` des workers et profils de capacité horaires | ARCH-06, ARCH-09 | Moyenne |
 | Déclencheur planifié `schedule` (cron) | Spécification YAML future | Moyenne |
 | Annulation automatique des runs remplacés (`concurrency`), filtres de chemins | Spécification YAML future | Basse |
@@ -210,7 +210,7 @@ Ces éléments sont des **propositions** : leur version cible et leur priorité 
 - [ARCH-02 — RabbitMQ Architecture](../../architecture/components/messaging/02-rabbitmq-architecture.md)
 - [ARCH-04 — Artifacts](../../architecture/components/storage/04-artifacts.md)
 - [ARCH-03 — Real-time Logs](../../architecture/components/logging/03-real-time-logs.md)
-- [Spécification YAML v3](../../specifications/pipeline/yaml-v3.md)
+- [Spécification YAML v2](../../specifications/pipeline/yaml-v2.md)
 - [Modèle économique](../business-model/business-model.md)
 - [RGESN — Référentiel général d'écoconception de services numériques](https://ecoresponsable.numerique.gouv.fr/publications/referentiel-general-ecoconception/)
 - [Directive (UE) 2024/825 — allégations environnementales](https://eur-lex.europa.eu/eli/dir/2024/825/oj)

@@ -21,7 +21,7 @@ L'objectif est de transformer le socle V0 en une plateforme réellement exploita
 Push Git / déclenchement manuel / déclenchement API
   → authentification et autorisations projet
   → réception webhook sécurisée par HMAC
-  → récupération du YAML Rustkins version 2
+  → récupération du YAML Rustkins version 1
   → création d'une PipelineVersion immuable
   → création d'un PipelineRun
   → scheduling avec ressources CPU/RAM
@@ -35,7 +35,7 @@ Push Git / déclenchement manuel / déclenchement API
 À la fin de la V1, Rustkins doit être capable d'exécuter un pipeline comme celui-ci :
 
 ```yaml
-version: 2
+version: 1
 
 name: Backend CI
 
@@ -119,7 +119,7 @@ La V1 ne cherche pas encore à couvrir les usages CI/CD complexes de production.
 
 #### Moteur de pipeline
 
-- Support de la spécification YAML `version: 2`.
+- Support des spécifications YAML `version: 0` et `version: 1` selon les règles de chaque contrat.
 - Variables globales `vars`.
 - Variables par job.
 - Image Docker globale surchargeable par job.
@@ -143,7 +143,7 @@ La V1 ne cherche pas encore à couvrir les usages CI/CD complexes de production.
 - État `waiting_resources`.
 - Annulation d'un run.
 - Annulation d'un job.
-- Retry automatique avant autorisation d'exécuter ; après perte d'un Worker autorisé, uniquement sur option explicite `retry.worker_loss: unsafe` du YAML v2.
+- Retry automatique avant autorisation d'exécuter ; après perte d'un Worker autorisé, uniquement sur option explicite `retry.worker_loss: unsafe` du YAML v1.
 - Dead Letter Queue.
 - Autorisation unique de chaque tentative par le Scheduler.
 - Gestion explicite des statuts `warning`.
@@ -234,7 +234,7 @@ La V1 ne cherche pas encore à couvrir les usages CI/CD complexes de production.
 | Sujet | Décision V1 |
 |---|---|
 | Objectif produit | Utilisation en petite équipe |
-| Spécification pipeline | YAML `version: 2` |
+| Spécification pipeline | YAML `version: 0` et `version: 1` |
 | Authentification | JWT + refresh tokens |
 | Autorisation | Rôles projet + scopes API tokens |
 | Webhooks | GitHub, GitLab, Gitea |
@@ -254,7 +254,7 @@ La V1 ne cherche pas encore à couvrir les usages CI/CD complexes de production.
 | Scheduling | Centralisé dans le Scheduler |
 | Ressources | CPU milliCPU + mémoire MB |
 | Sélection worker | Premier worker compatible |
-| Retry | Erreurs d'infrastructure avant autorisation de démarrer ; après perte d'un Worker autorisé : `indeterminate` par défaut, relance seulement avec `retry.worker_loss: unsafe` dans le YAML v2 |
+| Retry | Erreurs d'infrastructure avant autorisation de démarrer ; après perte d'un Worker autorisé : `indeterminate` par défaut, relance seulement avec `retry.worker_loss: unsafe` dans le YAML v1 |
 | Tentatives max | 3 |
 | Déploiement dev | Docker Compose |
 | Déploiement cible | Docker Swarm distribué simple |
@@ -898,7 +898,7 @@ Snapshot immuable d'un YAML.
 | `git_sha` | SHA Git |
 | `yaml_hash` | Hash du YAML |
 | `yaml_content` | YAML brut |
-| `specification_version` | Version du contrat YAML, distincte de la version du produit |
+| `specification_version` | Version déclarée dans le champ YAML `version` |
 | `validation_status` | `valid` ou `invalid` |
 | `validation_errors_json` | Erreurs de validation |
 
@@ -920,7 +920,7 @@ Définition immuable d'un job parsé.
 | `image` | Image résolue |
 | `run_if` | Politique d'exécution |
 | `optional` | Job non bloquant |
-| `retry_worker_loss` | `never` par défaut, ou `unsafe` si déclaré dans le YAML v2 |
+| `retry_worker_loss` | `never` par défaut, ou `unsafe` si déclaré dans le YAML v1 |
 | `cpu_limit_milli` | CPU demandé |
 | `memory_limit_mb` | Mémoire demandée |
 | `timeout_seconds` | Timeout job |
@@ -1136,7 +1136,7 @@ sequenceDiagram
   API->>API: Vérifie HMAC
   API->>PG: Enregistre WebhookDelivery
   API->>Git: Lit YAML au commit SHA
-  API->>API: Parse + valide YAML v2
+  API->>API: Parse + valide YAML v1
   API->>PG: Crée ou réutilise PipelineVersion
   API->>Scheduler: Demande création PipelineRun
 
@@ -1212,7 +1212,7 @@ flowchart TD
 | `always` | Le job s'exécute dès que toutes ses dépendances ont une issue finale connue ; `indeterminate` le bloque |
 | `on_failure` | Le job s'exécute si au moins une dépendance est `failed` ou `dead_lettered` |
 
-`indeterminate` indique qu'un worker a disparu après l'autorisation de démarrer sans résultat confirmé. Par défaut, le Scheduler ne relance pas le job et ne débloque aucun descendant, même avec `run_if: always`. Le PipelineRun prend aussi le statut `indeterminate`. Un `job.finished` tardif de la même tentative peut résoudre l'état ; sinon une vérification humaine des effets externes est nécessaire avant toute nouvelle exécution. Le YAML v2 permet `retry.worker_loss: unsafe` par job : le Scheduler garde l'ancienne tentative comme `indeterminate` dans l'historique et en lance une nouvelle si la limite de trois tentatives le permet. Un résultat tardif de l'ancienne tentative ne remplace pas celui de la nouvelle. Les effets externes peuvent être répétés.
+`indeterminate` indique qu'un worker a disparu après l'autorisation de démarrer sans résultat confirmé. Par défaut, le Scheduler ne relance pas le job et ne débloque aucun descendant, même avec `run_if: always`. Le PipelineRun prend aussi le statut `indeterminate`. Un `job.finished` tardif de la même tentative peut résoudre l'état ; sinon une vérification humaine des effets externes est nécessaire avant toute nouvelle exécution. Le YAML v1 permet `retry.worker_loss: unsafe` par job : le Scheduler garde l'ancienne tentative comme `indeterminate` dans l'historique et en lance une nouvelle si la limite de trois tentatives le permet. Un résultat tardif de l'ancienne tentative ne remplace pas celui de la nouvelle. Les effets externes peuvent être répétés.
 
 Par défaut :
 
@@ -1801,7 +1801,7 @@ Le Scheduler doit toujours :
 3. inscrire running, start_request_id et job.start.accepted dans une même transaction ; rejouer l'acceptation pour la même demande encore active, refuser les autres
 ```
 
-Une tentative de `JobRun` n'est autorisée qu'une fois. Si son issue est perdue après cette autorisation, le Scheduler passe le job et le run à `indeterminate` sans nouvelle tentative automatique par défaut. Les pannes antérieures à l'autorisation utilisent les délais de retry V1. Pour un job YAML v2 avec `retry.worker_loss: unsafe`, une perte du Worker autorisé déclenche une nouvelle tentative avec ces mêmes délais si la limite de trois tentatives le permet. La tentative précédente reste `indeterminate` dans l'historique ; ses événements tardifs ne modifient pas la tentative courante. Si la limite est atteinte sans résultat confirmé, le job et le run restent `indeterminate`, pas `dead_lettered`. Cette option peut répéter des effets externes et ne s'applique pas à une erreur métier ni à un échec connu. Les pipelines YAML v1 gardent le comportement par défaut.
+Une tentative de `JobRun` n'est autorisée qu'une fois. Si son issue est perdue après cette autorisation, le Scheduler passe le job et le run à `indeterminate` sans nouvelle tentative automatique par défaut. Les pannes antérieures à l'autorisation utilisent les délais de retry V1. Pour un job YAML v1 avec `retry.worker_loss: unsafe`, une perte du Worker autorisé déclenche une nouvelle tentative avec ces mêmes délais si la limite de trois tentatives le permet. La tentative précédente reste `indeterminate` dans l'historique ; ses événements tardifs ne modifient pas la tentative courante. Si la limite est atteinte sans résultat confirmé, le job et le run restent `indeterminate`, pas `dead_lettered`. Cette option peut répéter des effets externes et ne s'applique pas à une erreur métier ni à un échec connu. Les pipelines YAML v0 gardent le comportement par défaut.
 
 ---
 
@@ -1904,7 +1904,7 @@ La V1 est considérée comme validée si :
 8. Une livraison webhook dupliquée est ignorée.
 9. Un push sur une branche non autorisée ne crée pas de run.
 10. Un projet peut contenir plusieurs pipelines.
-11. Le YAML `version: 2` est parsé et validé.
+11. Le YAML `version: 1` est parsé et validé.
 12. Les variables globales et de job sont fusionnées correctement.
 13. L'image globale est utilisée quand le job n'a pas d'image.
 14. Les ressources CPU/RAM par job sont normalisées.
@@ -1956,7 +1956,7 @@ Elle doit prouver les fondations suivantes :
 - rôles projet
 - tokens d'API scopés
 - webhooks Git sécurisés
-- YAML version 2
+- YAML versions 0 et 1
 - PipelineVersion immuable
 - modèle configuration/runtime séparé
 - transactional outbox

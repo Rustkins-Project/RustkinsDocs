@@ -360,7 +360,7 @@ authorized Worker loss still follows `retry.worker_loss`.
 ## Restore failure
 
 Infrastructure restore failures may be retried by a live Worker.
-After authorized Worker loss, a full job replay requires YAML v2
+After authorized Worker loss, a full job replay requires YAML v1
 `retry.worker_loss: unsafe`; otherwise the outcome is `indeterminate`.
 
 Examples:

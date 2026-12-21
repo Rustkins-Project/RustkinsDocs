@@ -284,7 +284,7 @@ Live updates temporarily unavailable.
 
 The Scheduler applies the start-authorization retry policy. After an
 authorized Worker loss without a confirmed result, the JobRun is
-`indeterminate` by default; with YAML v2 `retry.worker_loss: unsafe`,
+`indeterminate` by default; with YAML v1 `retry.worker_loss: unsafe`,
 the Scheduler may create a new attempt. Logs already written remain
 associated with the original attempt.
 

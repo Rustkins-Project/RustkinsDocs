@@ -306,7 +306,7 @@ JobRun = indeterminate
 ```
 
 By default, no new attempt is assigned. The original Worker's late
-result may resolve the JobRun. With YAML v2
+result may resolve the JobRun. With YAML v1
 `retry.worker_loss: unsafe`, the old attempt remains `indeterminate`
 in the audit history and a new attempt is assigned if the global
 three-attempt limit allows it. A late result from the old attempt
@@ -402,7 +402,7 @@ indeterminate
 
 Retry by default only if start was never authorized. Otherwise mark
 the job `indeterminate` and wait for the original result or operator
-review. YAML v2 `retry.worker_loss: unsafe` permits a new attempt
+review. YAML v1 `retry.worker_loss: unsafe` permits a new attempt
 after authorized Worker loss if attempts remain.
 
 ------------------------------------------------------------------------

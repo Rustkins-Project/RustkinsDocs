@@ -1,39 +1,42 @@
 ---
-id: DOC-0018
-title: "Rustkins Pipeline Specification v2 (V1 Scope)"
+id: DOC-0019
+title: "Rustkins Pipeline Specification v2"
 type: specification
 status: approved
-summary: "Format YAML v2 pour Rustkins V1 : variables, déclenchement API, ressources, artéfacts, run_if et retry après perte du Worker."
-topics: [pipeline, yaml, resources, artifacts, retry]
-applies_to: [V1]
+summary: "Format YAML v2 : secrets, conditions when, matrix, services, cache et environnements de déploiement."
+topics: [pipeline, yaml, secrets, matrix, cache]
+applies_to: [V2]
 specification_version: "2"
 ---
 
-# Rustkins Pipeline Specification v2 (V1 Scope)
+# Rustkins Pipeline Specification v2
 
 ## 1. Introduction
 
 Ce document décrit la version 2 de la spécification YAML des pipelines Rustkins.
 
-Cette version correspond au périmètre fonctionnel de la V1 du produit Rustkins.
+La version 2 étend la version 1 avec les fonctionnalités nécessaires à une plateforme CI/CD avancée :
 
-La version 2 étend la version 1 avec des fonctionnalités nécessaires à un usage en équipe :
+* secrets référencés et injectés de manière sécurisée ;
+* conditions d'exécution avancées avec `when` ;
+* matrix builds statiques ;
+* fan-in automatique après une matrix ;
+* services / sidecars ;
+* réseaux isolés par job ;
+* healthchecks ;
+* cache déclaratif et immuable ;
+* artifacts nommés ;
+* téléchargement sélectif des artifacts ;
+* environnements de déploiement ;
+* déclenchements sur tags ;
+* déclenchements sur pull requests ;
+* inputs pour les déclenchements manuels et API.
 
-* variables globales ;
-* variables par job ;
-* déclenchement API ;
-* ressources CPU/RAM par job ;
-* artifacts ;
-* jobs optionnels ;
-* steps non bloquantes avec `continue_on_error` ;
-* politique d'exécution avec `run_if` ;
-* politique explicite de relance après perte du Worker avec `retry.worker_loss`.
-
-Les fonctionnalités lourdes comme les secrets, le cache, les services/sidecars, la matrix et les conditions avancées `when` restent hors périmètre de cette version.
+Les expressions booléennes libres, les volumes hôte dans les services et un DSL de déploiement spécifique à Kubernetes ou Docker Swarm restent hors périmètre de cette version.
 
 ---
 
-## 2. Compatibilité avec la version 1
+## 2. Compatibilité avec les versions précédentes
 
 Un pipeline utilisant cette spécification doit déclarer :
 
@@ -41,19 +44,32 @@ Un pipeline utilisant cette spécification doit déclarer :
 version: 2
 ```
 
-La version 2 conserve les concepts de la version 1 :
+La version 2 conserve les concepts des versions précédentes :
 
 * `name`
-* `on`
-* `jobs`
 * `image`
+* `on`
+* `vars`
+* `jobs`
 * `needs`
+* `run_if`
+* `optional`
+* `retry.worker_loss`
+* `resources`
 * `timeout`
 * `steps`
-* `steps[].name`
-* `steps[].run`
+* `continue_on_error`
+* `artifacts`
 
-Les pipelines en `version: 1` restent valides, mais ne peuvent pas utiliser les nouveaux champs de la version 2.
+Les pipelines déclarés avec `version: 0` ou `version: 1` restent valides selon les règles de leur propre version.
+
+Une fonctionnalité introduite en version 2 ne peut pas être utilisée dans un pipeline déclarant une version antérieure.
+
+Exemple d'erreur :
+
+```text
+Field "services" requires pipeline version 2.
+```
 
 ---
 
@@ -65,19 +81,19 @@ Les pipelines Rustkins sont stockés dans le dossier :
 .rustkins/
 ```
 
-Chaque pipeline doit être défini dans un fichier YAML situé sous ce
-dossier.
+Chaque pipeline doit être défini dans un fichier YAML situé sous ce dossier.
 
-Le nom du fichier est libre. La seule contrainte de chemin est que le
-fichier soit placé sous `.rustkins/`.
+Le nom du fichier est libre.
 
 Exemples :
 
 ```text
 .rustkins/ci.yml
 .rustkins/backend.yml
-.rustkins/frontend.yml
+.rustkins/release.yml
 ```
+
+Plusieurs pipelines peuvent coexister dans un même dépôt.
 
 ---
 
@@ -86,86 +102,198 @@ Exemples :
 ```yaml
 version: 2
 
-name: Backend CI
+name: Application CI/CD
+
+image: node:22
 
 on:
   push:
     branches:
-      - main
-      - develop
+      include:
+        - main
+        - develop
+      exclude:
+        - experimental/*
 
-  manual: {}
+    tags:
+      include:
+        - v*
 
-  api: {}
+  pull_request:
+    branches:
+      include:
+        - main
+
+    actions:
+      - opened
+      - synchronize
+      - reopened
+
+    checkout: merge
+
+  manual:
+    inputs:
+      target:
+        type: choice
+        required: true
+        options:
+          - staging
+          - production
+
+      dry_run:
+        type: boolean
+        required: false
+        default: false
+
+  api:
+    inputs:
+      target:
+        type: string
+        required: true
 
 vars:
   NODE_ENV: test
-  RUST_LOG: info
-
-image: node:22
 
 jobs:
-  build:
-    resources:
-      cpu: 1000
-      memory: 2048
+  test:
+    name: Tests Node ${{ matrix.node }} / ${{ matrix.database }}
 
-    timeout: 600
+    strategy:
+      matrix:
+        node:
+          - "20"
+          - "22"
+
+        database:
+          - postgres
+          - mariadb
+
+        exclude:
+          - node: "20"
+            database: mariadb
+
+        include:
+          - node: "23"
+            database: postgres
+            experimental: "true"
+
+    image: node:${{ matrix.node }}
+
+    vars:
+      DATABASE_ENGINE: ${{ matrix.database }}
+
+    cache:
+      - name: npm-downloads
+        scope: branch
+
+        paths:
+          - .npm/
+
+        key:
+          prefix: npm-node-${{ matrix.node }}
+          files:
+            - package-lock.json
+
+        restore:
+          prefixes:
+            - npm-node-${{ matrix.node }}
+            - npm
+
+    services:
+      database:
+        image: postgres:16
+
+        vars:
+          POSTGRES_DB: application
+          POSTGRES_USER: application
+
+        secrets:
+          POSTGRES_PASSWORD: postgres-test-password
+
+        healthcheck:
+          command: pg_isready -U application
+          interval: 5
+          timeout: 3
+          retries: 10
 
     steps:
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --cache .npm
 
-      - name: Build application
-        run: npm run build
-
-    artifacts:
-      paths:
-        - dist/**
-
-  test:
-    needs:
-      - build
-
-    retry:
-      worker_loss: never
-
-    vars:
-      NODE_ENV: test
-
-    resources:
-      cpu: 1000
-      memory: 1024
-
-    timeout: 600
-
-    steps:
       - name: Run tests
         run: npm test
 
-      - name: Generate coverage report
-        run: npm run coverage
-        continue_on_error: true
+    artifacts:
+      - name: test-reports
+        paths:
+          - reports/**
+        when: always
+        retention: 7
 
-  cleanup:
+  build:
     needs:
-      - build
       - test
 
-    run_if: always
-
-    image: alpine:latest
+    when:
+      changed:
+        include:
+          - src/**
+          - package.json
+          - package-lock.json
 
     steps:
-      - name: Cleanup
-        run: echo "cleanup"
+      - run: npm ci
+      - run: npm run build
+
+    artifacts:
+      - name: application
+        paths:
+          - dist/**
+        when: success
+        retention: 30
+
+  deploy:
+    needs:
+      - build
+
+    when:
+      branches:
+        include:
+          - main
+
+    environment:
+      name: staging
+      url: https://staging.example.com
+
+    image: alpine/helm:latest
+
+    secrets:
+      KUBECONFIG:
+        from: staging-kubeconfig
+        target:
+          type: file
+          path: /run/secrets/kubeconfig
+
+    artifact_download:
+      auto: false
+
+      items:
+        - from: build
+          name: application
+          path: ./release
+
+    steps:
+      - name: Deploy application
+        run: |
+          helm upgrade --install application ./helm \
+            --kubeconfig /run/secrets/kubeconfig
 ```
 
 ---
 
 ## 5. Structure globale
 
-Un fichier pipeline version 2 doit respecter la structure suivante :
+Un fichier pipeline version 2 peut contenir les champs suivants :
 
 ```yaml
 version: integer
@@ -173,55 +301,53 @@ name: string
 image: string
 on: object
 vars: object
+secrets: object
 jobs: object
 ```
 
-## 5.1 Champs racine
+### 5.1 Champs racine
 
-| Champ     | Type    | Obligatoire | Description                           |
-| --------- | ------- | ----------- | ------------------------------------- |
-| `version` | integer | Oui         | Version de la spécification utilisée. |
-| `name`    | string  | Oui         | Nom lisible du pipeline.              |
-| `image`   | string  | Non         | Image Docker utilisée par défaut par les jobs. |
-| `on`      | object  | Oui         | Déclencheurs du pipeline.             |
-| `vars`    | object  | Non         | Variables globales du pipeline.       |
-| `jobs`    | object  | Oui         | Liste des jobs du pipeline.           |
+| Champ | Type | Obligatoire | Description |
+|---|---|---:|---|
+| `version` | integer | Oui | Version de la spécification. |
+| `name` | string | Oui | Nom lisible du pipeline. |
+| `image` | string | Non | Image Docker par défaut des jobs. |
+| `on` | object | Oui | Déclencheurs du pipeline. |
+| `vars` | object | Non | Variables globales non sensibles. |
+| `secrets` | object | Non | Secrets demandés globalement. |
+| `jobs` | object | Oui | Définition des jobs. |
 
 ---
 
 ## 6. Version
 
-Le champ `version` indique la version de la spécification utilisée.
-
 ```yaml
 version: 2
 ```
 
-## Contraintes
+### Contraintes
 
 * obligatoire ;
-* doit être un entier ;
+* entier ;
 * doit valoir `2` pour utiliser les fonctionnalités de cette spécification.
 
-## Erreurs possibles
+Erreurs possibles :
 
 ```text
 Pipeline version is missing.
 Unsupported pipeline version: 3.
-Field "resources" requires pipeline version 2.
+Field "matrix" requires pipeline version 2.
 ```
 
 ---
 
 ## 7. Nom du pipeline
 
-Le champ `name` représente le nom affiché dans l'interface utilisateur.
-
 ```yaml
-name: Backend CI
+name: Application CI/CD
 ```
 
-## Contraintes
+### Contraintes
 
 * obligatoire ;
 * chaîne non vide ;
@@ -229,346 +355,15 @@ name: Backend CI
 
 ---
 
-## 8. Déclencheurs
+## 8. Image globale
 
-Le champ `on` définit les événements pouvant démarrer le pipeline.
-
-La version 2 supporte :
-
-* `push`
-* `manual`
-* `api`
-
----
-
-## 8.1 Trigger `push`
-
-Le trigger `push` permet de lancer un pipeline lorsqu'un commit est poussé sur une branche autorisée.
+Une image Docker peut être définie à la racine :
 
 ```yaml
-on:
-  push:
-    branches:
-      - main
-      - develop
+image: node:22
 ```
 
-## Contraintes
-
-* `branches` est obligatoire ;
-* `branches` doit être une liste ;
-* au moins une branche doit être définie ;
-* chaque branche doit être une chaîne non vide.
-
----
-
-## 8.2 Trigger `manual`
-
-Le trigger `manual` permet de lancer un pipeline manuellement depuis l'interface Rustkins.
-
-```yaml
-on:
-  manual: {}
-```
-
-## Contraintes
-
-* doit être un objet vide ;
-* ne prend aucun paramètre en version 2.
-
----
-
-## 8.3 Trigger `api`
-
-Le trigger `api` permet de lancer un pipeline depuis un système externe via l'API Rustkins.
-
-```yaml
-on:
-  api: {}
-```
-
-Exemple d'usage :
-
-```text
-POST /projects/{project_id}/pipelines/{pipeline_id}/runs
-```
-
-## Contraintes
-
-* doit être un objet vide ;
-* l'appel API doit être authentifié par un token valide ;
-* la gestion des permissions est réalisée côté API Rustkins, pas dans le YAML.
-
----
-
-## 8.4 Combinaison de triggers
-
-Plusieurs triggers peuvent être définis dans un même pipeline.
-
-```yaml
-on:
-  push:
-    branches:
-      - main
-
-  manual: {}
-
-  api: {}
-```
-
-Un pipeline doit contenir au moins un trigger.
-
----
-
-## 9. Variables
-
-La version 2 introduit le champ `vars`.
-
-Les variables permettent de définir des valeurs non sensibles disponibles pendant l'exécution des jobs.
-
-Exemple :
-
-```yaml
-vars:
-  NODE_ENV: test
-  RUST_LOG: info
-```
-
-## Contraintes
-
-* optionnel ;
-* doit être un objet clé/valeur ;
-* les clés doivent être des chaînes non vides ;
-* les valeurs doivent être des chaînes ;
-* les secrets ne doivent pas être stockés dans `vars`.
-
----
-
-## 9.1 Variables globales
-
-Les variables globales sont définies à la racine du pipeline.
-
-```yaml
-vars:
-  NODE_ENV: test
-  API_URL: https://api.example.local
-```
-
-Elles sont injectées dans tous les jobs du pipeline.
-
----
-
-## 9.2 Variables par job
-
-Un job peut définir ses propres variables.
-
-```yaml
-jobs:
-  test:
-    image: node:22
-
-    vars:
-      NODE_ENV: test
-
-    steps:
-      - run: npm test
-```
-
-Les variables du job sont fusionnées avec les variables globales.
-
-En cas de conflit, la variable du job surcharge la variable globale.
-
-Exemple :
-
-```yaml
-vars:
-  NODE_ENV: production
-
-jobs:
-  test:
-    image: node:22
-
-    vars:
-      NODE_ENV: test
-```
-
-Résultat pour le job `test` :
-
-```text
-NODE_ENV=test
-```
-
----
-
-## 9.3 Exclusion des secrets
-
-Les variables ne sont pas des secrets.
-
-Il est interdit d'utiliser `vars` pour stocker :
-
-* mots de passe ;
-* tokens ;
-* clés API ;
-* clés privées ;
-* credentials Docker ;
-* credentials cloud.
-
-Les secrets seront traités dans une version ultérieure de la spécification.
-
----
-
-## 10. Jobs
-
-Le champ `jobs` contient l'ensemble des jobs du pipeline.
-
-```yaml
-jobs:
-  build:
-    image: node:22
-    steps:
-      - run: npm ci
-```
-
-## Contraintes
-
-* obligatoire ;
-* doit contenir au moins un job ;
-* chaque identifiant de job doit être unique ;
-* un identifiant de job doit être stable, car il peut être référencé par `needs`.
-
-## 10.1 Jobs optionnels
-
-Un job peut être déclaré optionnel avec le champ `optional`.
-
-```yaml
-jobs:
-  audit:
-    image: node:22
-    optional: true
-
-    steps:
-      - run: npm audit
-```
-
-Un job optionnel ne fait pas échouer le pipeline lorsqu'il rencontre une
-erreur métier.
-
-Si un job optionnel échoue, Rustkins le termine en `warning`.
-
-Le pipeline peut alors finir en `warning` au lieu de `failed`.
-
-## Contraintes
-
-* `optional` est optionnel ;
-* si absent, sa valeur par défaut est `false` ;
-* doit être un booléen.
-
-## 10.2 Relance après perte du Worker
-
-Un job peut choisir une relance automatique lorsque son Worker disparaît après
-l'autorisation de démarrer et avant la confirmation du résultat :
-
-```yaml
-jobs:
-  publish:
-    retry:
-      worker_loss: unsafe
-    steps:
-      - run: ./publish.sh
-```
-
-La frontière est l'enregistrement durable par le Scheduler de
-l'autorisation de démarrer et du `start_request_id` associé à
-`job.start.requested`, même si le Worker attend encore la réponse
-`job.start.accepted`.
-`job.start.rejected` n'autorise aucune exécution. Une retransmission de la
-même demande sur la tentative encore active reprend l'acceptation, sans
-créer de nouvelle tentative.
-
-`retry.worker_loss` accepte `never` (valeur par défaut) ou `unsafe`.
-Avec `never`, le job et le pipeline passent `indeterminate` : aucun descendant
-ne démarre, y compris avec `run_if: always`. Un résultat tardif authentifié
-de la tentative peut résoudre cet état. Sinon, un opérateur vérifie les effets
-externes avant de lancer une nouvelle exécution.
-
-Avec `unsafe`, le Scheduler peut créer une nouvelle tentative après perte du
-Worker, dans la limite globale de trois tentatives et avec les délais de retry
-V1. La tentative précédente est conservée comme `indeterminate` dans
-l'historique ; le JobRun passe `retrying`. Un résultat tardif de cette ancienne
-tentative ne modifie pas l'état de la nouvelle. Les commandes du job peuvent
-donc produire deux fois les mêmes effets externes. Réserver cette option aux
-jobs dont les effets sont idempotents ou acceptent explicitement ce risque.
-Si la limite de tentatives est atteinte après une perte autorisée sans
-résultat confirmé, le job et le pipeline restent `indeterminate`, et non
-`dead_lettered` : leur issue demeure inconnue.
-Elle ne s'applique ni aux erreurs métier ni aux échecs d'infrastructure dont
-le résultat est connu.
-
-Cette option est propre à la spécification YAML v2 ; la V0 et les pipelines
-`version: 1` conservent le comportement par défaut `never`.
-
-## Recommandation de nommage
-
-Utiliser uniquement :
-
-```text
-a-z
-0-9
--
-_
-```
-
-Exemples valides :
-
-```text
-build
-test
-build-api
-unit_tests
-```
-
----
-
-## 11. Dépendances entre jobs
-
-Le champ `needs` permet de définir les dépendances d'un job.
-
-```yaml
-jobs:
-  test:
-    needs:
-      - build
-
-    image: node:22
-
-    steps:
-      - run: npm test
-```
-
-## Contraintes
-
-* optionnel ;
-* doit être une liste ;
-* chaque élément doit référencer un job existant ;
-* les cycles sont interdits.
-
-Exemple invalide :
-
-```yaml
-needs: build
-```
-
-`needs` doit toujours être une liste, même avec une seule dépendance.
-
----
-
-## 12. Environnement d'exécution
-
-Chaque job est exécuté dans un conteneur Docker.
-
-Le champ `image` définit l'image utilisée.
-
-Une image peut être définie globalement au niveau du pipeline. Dans ce cas, elle est utilisée par défaut pour tous les jobs qui ne définissent pas explicitement leur propre image.
+Elle est utilisée par tous les jobs qui ne déclarent pas leur propre image.
 
 ```yaml
 image: node:22
@@ -576,225 +371,1038 @@ image: node:22
 jobs:
   build:
     steps:
-      - run: npm ci
+      - run: npm run build
 
-  test:
-    image: node:20
-
+  security:
+    image: aquasec/trivy:latest
     steps:
-      - run: npm test
+      - run: trivy fs .
 ```
 
-Dans cet exemple :
+### Contraintes
 
-* le job `build` utilise l'image globale `node:22` ;
-* le job `test` utilise sa propre image `node:20`.
-
-## Contraintes
-
-* une image doit être définie soit globalement, soit au niveau de chaque job ;
-* si une image globale est définie, elle peut être surchargée par un job ;
-* les valeurs doivent être des chaînes non vides ;
-* une seule image est utilisée par job après résolution.
+* optionnel ;
+* chaîne non vide ;
+* chaque job doit disposer d'une image après résolution ;
+* l'image d'un job surcharge l'image globale ;
+* l'interpolation matrix est autorisée au niveau d'un job.
 
 ---
 
-## 13. Ressources
+## 9. Déclencheurs
 
-La version 2 introduit le champ `resources`.
+Le champ `on` définit les événements pouvant démarrer le pipeline.
 
-Ce champ permet de définir les ressources réservées pour un job.
+La version 2 supporte :
+
+* `push`
+* `pull_request`
+* `manual`
+* `api`
+
+Un pipeline doit déclarer au moins un trigger.
+
+---
+
+## 9.1 Trigger `push`
+
+Le trigger `push` peut filtrer les branches et les tags.
+
+```yaml
+on:
+  push:
+    branches:
+      include:
+        - main
+        - develop
+      exclude:
+        - experimental/*
+
+    tags:
+      include:
+        - v*
+      exclude:
+        - v*-alpha
+```
+
+### Branches
+
+```yaml
+branches:
+  include:
+    - main
+    - release/*
+  exclude:
+    - experimental/*
+```
+
+### Tags
+
+```yaml
+tags:
+  include:
+    - v*
+  exclude:
+    - v*-alpha
+```
+
+### Règles
+
+* `include` et `exclude` sont optionnels ;
+* chaque liste doit contenir des chaînes non vides ;
+* les patterns glob simples sont autorisés ;
+* une branche ou un tag exclu ne déclenche pas le pipeline ;
+* si `branches` et `tags` sont tous les deux absents, tous les push compatibles avec le provider peuvent déclencher le pipeline ;
+* un événement Git sur une branche est évalué contre `branches` ;
+* un événement Git sur un tag est évalué contre `tags`.
+
+---
+
+## 9.2 Trigger `pull_request`
+
+```yaml
+on:
+  pull_request:
+    branches:
+      include:
+        - main
+
+    actions:
+      - opened
+      - synchronize
+      - reopened
+
+    checkout: merge
+```
+
+Le filtre `branches` cible la branche de destination de la pull request.
+
+### Actions supportées
+
+```text
+opened
+synchronize
+reopened
+```
+
+Des actions supplémentaires pourront être ajoutées dans une version future.
+
+### Mode de checkout
+
+| Valeur | Description |
+|---|---|
+| `head` | Exécute le dernier SHA de la branche source. |
+| `merge` | Exécute un merge temporaire de la branche source avec la branche cible. |
+
+Valeur par défaut :
+
+```yaml
+checkout: merge
+```
+
+### Conflit de merge
+
+Si `checkout: merge` est utilisé et que le merge temporaire échoue :
+
+```text
+PipelineRun = failed
+error_type = merge_conflict
+```
+
+Aucun job n'est exécuté.
+
+---
+
+## 9.3 Sécurité des pull requests
+
+Une pull request peut provenir :
+
+* d'une branche du même dépôt ;
+* d'un fork externe ;
+* d'une source considérée non fiable.
+
+### Pull request interne
+
+Pour une pull request provenant du même dépôt :
+
+* les secrets peuvent être disponibles selon les permissions ;
+* les règles des environnements continuent de s'appliquer ;
+* les secrets d'environnement ne sont accessibles qu'après validation des protections de l'environnement.
+
+### Pull request externe
+
+Pour une pull request provenant d'un fork ou d'une source non fiable :
+
+* aucun secret de pipeline n'est injecté ;
+* aucun secret de projet n'est injecté ;
+* aucun secret d'environnement n'est injecté ;
+* aucun job lié à un environnement protégé ne peut s'exécuter automatiquement.
+
+Cette règle est contrôlée par Rustkins et ne peut pas être désactivée depuis le YAML.
+
+---
+
+## 9.4 Trigger `manual`
+
+```yaml
+on:
+  manual:
+    inputs:
+      target:
+        type: choice
+        required: true
+        options:
+          - staging
+          - production
+
+      version:
+        type: string
+        required: true
+
+      dry_run:
+        type: boolean
+        required: false
+        default: false
+```
+
+Le trigger manuel est disponible depuis l'interface Rustkins.
+
+### Types d'inputs supportés
+
+```text
+string
+integer
+boolean
+choice
+```
+
+### Champs d'un input
+
+| Champ | Obligatoire | Description |
+|---|---:|---|
+| `type` | Oui | Type de la valeur. |
+| `required` | Non | Valeur obligatoire ou non. Défaut : `false`. |
+| `default` | Non | Valeur par défaut. |
+| `options` | Pour `choice` | Valeurs autorisées. |
+
+### Contraintes
+
+* le nom d'un input doit être unique ;
+* `options` est obligatoire pour `choice` ;
+* `default` doit être compatible avec le type ;
+* un input obligatoire sans valeur ni valeur par défaut bloque le lancement.
+
+---
+
+## 9.5 Trigger `api`
+
+```yaml
+on:
+  api:
+    inputs:
+      target:
+        type: string
+        required: true
+```
+
+Le trigger API utilise les mêmes règles d'inputs que le trigger manuel.
+
+L'appel doit être authentifié avec un token disposant des permissions nécessaires.
+
+Les permissions sont gérées par Rustkins, pas par le YAML.
+
+---
+
+## 10. Variables
+
+Le champ `vars` contient des valeurs non sensibles.
+
+### Variables globales
+
+```yaml
+vars:
+  NODE_ENV: test
+  RUST_LOG: info
+```
+
+### Variables par job
+
+```yaml
+jobs:
+  test:
+    vars:
+      NODE_ENV: test
+```
+
+### Variables d'un service
+
+```yaml
+services:
+  database:
+    vars:
+      POSTGRES_DB: application
+```
+
+### Ordre de surcharge
+
+```text
+variables globales du pipeline
+→ variables du job
+```
+
+Les variables d'un service sont propres au conteneur de ce service.
+
+### Contraintes
+
+* objet clé/valeur ;
+* clés non vides ;
+* valeurs sous forme de chaînes après normalisation ;
+* les informations sensibles doivent utiliser `secrets`.
+
+---
+
+## 11. Interpolation
+
+La version 2 introduit une interpolation limitée.
+
+Syntaxe :
+
+```yaml
+${{ namespace.value }}
+```
+
+Namespaces supportés :
+
+```text
+matrix
+inputs
+vars
+```
+
+Exemples :
+
+```yaml
+image: node:${{ matrix.node }}
+
+vars:
+  TARGET_ENV: ${{ inputs.target }}
+
+steps:
+  - run: echo "${{ vars.NODE_ENV }}"
+```
+
+### Emplacements autorisés
+
+L'interpolation peut être utilisée notamment dans :
+
+* `name` d'un job ;
+* `image` d'un job ;
+* valeurs de `vars` ;
+* commandes `steps[].run` ;
+* `cache.key.prefix` ;
+* `cache.restore.prefixes` ;
+* noms d'artifacts ;
+* images et commandes de services.
+
+### Restrictions
+
+* aucune expression booléenne libre ;
+* aucun appel de fonction ;
+* aucune opération arithmétique ;
+* aucun accès dynamique arbitraire ;
+* l'interpolation n'est pas autorisée dans l'identifiant YAML d'un job ;
+* l'interpolation n'est pas autorisée dans `needs`.
+
+Une référence absente ou inconnue provoque une erreur de validation ou de compilation.
+
+---
+
+## 12. Secrets
+
+La version 2 introduit les références de secrets.
+
+Les valeurs des secrets ne sont jamais stockées dans le YAML.
+
+Les secrets sont créés et gérés dans Rustkins.
+
+### Portées supportées
+
+```text
+environnement
+pipeline
+projet
+```
+
+La portée est définie lors de la création du secret dans Rustkins.
+
+Le YAML référence uniquement son nom.
+
+---
+
+## 12.1 Déclaration courte
+
+```yaml
+secrets:
+  REGISTRY_TOKEN: registry-token
+```
+
+Cela signifie :
+
+```text
+variable injectée : REGISTRY_TOKEN
+secret demandé    : registry-token
+type d'injection  : variable d'environnement
+required          : true
+```
+
+---
+
+## 12.2 Déclaration longue
+
+```yaml
+secrets:
+  OPTIONAL_TOKEN:
+    from: optional-token
+    required: false
+```
+
+Champs supportés :
+
+| Champ | Obligatoire | Description |
+|---|---:|---|
+| `from` | Oui | Nom du secret dans Rustkins. |
+| `required` | Non | Secret obligatoire. Défaut : `true`. |
+| `target` | Non | Méthode d'injection. Défaut : variable d'environnement. |
+
+---
+
+## 12.3 Injection comme variable d'environnement
+
+```yaml
+secrets:
+  REGISTRY_TOKEN:
+    from: registry-token
+    target:
+      type: env
+```
+
+La variable injectée porte le nom de la clé YAML :
+
+```text
+REGISTRY_TOKEN=<secret>
+```
+
+La forme courte utilise automatiquement ce comportement.
+
+---
+
+## 12.4 Injection comme fichier
+
+```yaml
+secrets:
+  KUBECONFIG:
+    from: production-kubeconfig
+    target:
+      type: file
+      path: /run/secrets/kubeconfig
+```
+
+### Règles
+
+* le fichier est créé temporairement pour le job ;
+* le chemin doit être absolu dans le conteneur ;
+* le fichier n'est pas conservé dans le workspace ;
+* le fichier est supprimé lors du nettoyage du job ;
+* le contenu ne doit pas apparaître dans les logs ;
+* les permissions du fichier doivent être restrictives.
+
+---
+
+## 12.5 Secrets globaux et par job
+
+Un secret peut être demandé globalement :
+
+```yaml
+secrets:
+  COMMON_TOKEN: common-token
+```
+
+Ou au niveau d'un job :
+
+```yaml
+jobs:
+  publish:
+    secrets:
+      REGISTRY_TOKEN: registry-token
+```
+
+Les secrets du job sont fusionnés avec les secrets globaux.
+
+En cas de conflit sur la même variable injectée, la déclaration du job surcharge la déclaration globale.
+
+---
+
+## 12.6 Secret obligatoire ou optionnel
+
+Par défaut :
+
+```yaml
+required: true
+```
+
+Si un secret obligatoire n'est pas accessible :
+
+```text
+le job n'est pas dispatché
+JobRun = failed
+error_type = missing_secret
+```
+
+Pour un secret optionnel :
+
+```yaml
+secrets:
+  OPTIONAL_TOKEN:
+    from: optional-token
+    required: false
+```
+
+Si le secret n'existe pas ou n'est pas accessible, aucune valeur n'est injectée.
+
+---
+
+## 12.7 Masquage dans les logs
+
+Rustkins doit masquer les secrets dans :
+
+* les logs persistés ;
+* les chunks SSE ;
+* les messages techniques ;
+* les erreurs Docker ;
+* les erreurs de steps ;
+* les previews disponibles dans l'interface.
+
+Le masquage doit être appliqué avant toute persistance ou diffusion.
+
+---
+
+## 13. Jobs
 
 ```yaml
 jobs:
   build:
     image: node:22
-
-    resources:
-      cpu: 1000
-      memory: 2048
+    steps:
+      - run: npm run build
 ```
 
-## 13.1 CPU
+### Contraintes
 
-Le champ `cpu` est exprimé en milli-CPU.
+* au moins un job ;
+* identifiants uniques ;
+* identifiants stables ;
+* un identifiant ne peut pas contenir d'interpolation ;
+* chaque job doit avoir une image résolue ;
+* chaque job doit contenir au moins une step.
+
+La version 2 conserve `retry.worker_loss` de la
+[spécification v1](yaml-v1.md#102-relance-après-perte-du-worker) : `never`
+par défaut ou `unsafe` sur choix explicite du job. Cette option ne
+concerne que la perte d'un Worker après l'enregistrement durable de
+l'autorisation de démarrer, même si `job.start.accepted` n'a pas encore
+été livré, sans résultat confirmé. `job.start.rejected` ne déclenche
+aucune exécution.
+
+### Nom affiché
+
+La version 2 permet un nom lisible distinct de l'identifiant :
 
 ```yaml
-resources:
-  cpu: 1000
+jobs:
+  test:
+    name: Tests Node ${{ matrix.node }}
 ```
 
-Exemples :
-
-| Valeur | Signification |
-| ------ | ------------- |
-| `500`  | 0,5 CPU       |
-| `1000` | 1 CPU         |
-| `2000` | 2 CPU         |
-
-## Contraintes
-
-* optionnel ;
-* entier strictement positif ;
-* si absent, Rustkins applique une valeur par défaut.
+Le nom affiché peut utiliser l'interpolation matrix.
 
 ---
 
-## 13.2 Mémoire
-
-Le champ `memory` est exprimé en MiB.
+## 14. Dépendances entre jobs
 
 ```yaml
-resources:
-  memory: 2048
+needs:
+  - build
+  - test
 ```
 
-Exemples :
+### Contraintes
 
-| Valeur | Signification |
-| ------ | ------------- |
-| `512`  | 512 MiB       |
-| `1024` | 1 GiB         |
-| `2048` | 2 GiB         |
+* liste obligatoire si le champ est présent ;
+* chaque job référencé doit exister ;
+* cycles interdits ;
+* interpolation interdite.
 
-## Contraintes
+### Dépendance vers une matrix
 
-* optionnel ;
-* entier strictement positif ;
-* si absent, Rustkins applique une valeur par défaut.
+Si `test` est un job matrix :
+
+```yaml
+package:
+  needs:
+    - test
+```
+
+Cela signifie que `package` dépend de toutes les variantes runtime de `test`.
+
+Le job dépendant n'est évalué qu'après la fin de toutes les variantes.
+
+Ce comportement constitue le fan-in automatique.
 
 ---
 
-## 13.3 Utilisation par le scheduler
+## 15. Politique d'exécution `run_if`
 
-Les ressources déclarées servent à deux choses :
+La version 2 conserve `run_if`.
 
-1. limiter le conteneur Docker au moment de son exécution ;
-2. permettre au scheduler Rustkins de répartir les jobs entre les workers.
+```yaml
+run_if: all_success
+```
+
+Valeurs supportées :
+
+| Valeur | Description |
+|---|---|
+| `all_success` | Toutes les dépendances doivent être `success` ou `warning`. |
+| `always` | Le job est évalué après la fin de toutes ses dépendances. |
+| `on_failure` | Au moins une dépendance doit être `failed` ou `dead_lettered`. |
+
+Valeur par défaut :
+
+```yaml
+run_if: all_success
+```
+
+`run_if` concerne uniquement les statuts des dépendances.
+
+Les filtres Git et de contexte sont gérés par `when`.
+
+---
+
+## 16. Conditions avancées `when`
+
+Le champ `when` contrôle l'exécution d'un job selon le contexte du run.
+
+```yaml
+when:
+  branches:
+    include:
+      - main
+
+  changed:
+    include:
+      - src/**
+```
+
+### Catégories supportées
+
+```text
+branches
+tags
+changed
+trigger
+```
+
+### Combinaison
+
+Les catégories présentes dans un même bloc `when` sont combinées avec un `AND`.
 
 Exemple :
 
 ```yaml
-jobs:
-  build:
-    image: rust:latest
-
-    resources:
-      cpu: 2000
-      memory: 4096
-
-    steps:
-      - run: cargo build --release
+when:
+  branches:
+    include:
+      - main
+  changed:
+    include:
+      - backend/**
 ```
 
-Le scheduler doit vérifier qu'un worker dispose des ressources suffisantes avant d'y envoyer le job.
+Signification :
+
+```text
+branche compatible
+ET
+au moins un fichier backend modifié
+```
+
+À l'intérieur d'une liste, les valeurs sont combinées avec un `OR`.
 
 ---
 
-## 14. Timeout
+## 16.1 Condition `branches`
 
-Chaque job peut définir un timeout.
+```yaml
+when:
+  branches:
+    include:
+      - main
+      - release/*
+    exclude:
+      - experimental/*
+```
+
+Le job est compatible si la branche correspond à au moins une inclusion et à aucune exclusion.
+
+---
+
+## 16.2 Condition `tags`
+
+```yaml
+when:
+  tags:
+    include:
+      - v*
+    exclude:
+      - v*-alpha
+```
+
+Cette condition est compatible uniquement avec un run déclenché dans un contexte de tag.
+
+---
+
+## 16.3 Condition `trigger`
+
+```yaml
+when:
+  trigger:
+    - push
+    - manual
+```
+
+Valeurs supportées :
+
+```text
+push
+pull_request
+manual
+api
+```
+
+---
+
+## 16.4 Condition `changed`
+
+```yaml
+when:
+  changed:
+    include:
+      - src/**
+      - package.json
+
+    exclude:
+      - docs/**
+```
+
+Les patterns sont relatifs à la racine du dépôt.
+
+### Sémantique
+
+* le job est sélectionné si au moins un fichier modifié correspond à `include` ;
+* un fichier correspondant à `exclude` n'est pas pris en compte ;
+* si aucun fichier restant ne correspond, le job est `skipped`.
+
+### Diff sur un push
+
+Rustkins compare :
+
+```text
+ancien SHA du push
+→ nouveau SHA du push
+```
+
+### Diff sur une pull request
+
+Rustkins compare :
+
+```text
+merge-base entre branche cible et branche source
+→ SHA source de la pull request
+```
+
+### Diff impossible
+
+Si Rustkins ne peut pas obtenir un diff fiable :
+
+```text
+job utilisant when.changed = skipped
+```
+
+Cette règle s'applique notamment si :
+
+* l'ancien SHA est indisponible ;
+* le merge-base est introuvable ;
+* l'historique Git nécessaire est indisponible ;
+* le provider ne fournit pas suffisamment d'informations.
+
+Les autres jobs continuent normalement.
+
+---
+
+## 16.5 Évaluation combinée de `run_if` et `when`
+
+Un job est exécutable uniquement si :
+
+```text
+run_if est satisfait
+ET
+when est satisfait
+```
+
+Si `when` n'est pas satisfait :
+
+```text
+JobRun = skipped
+skip_reason = condition_not_matched
+```
+
+Si `when.changed` ne peut pas être évalué :
+
+```text
+JobRun = skipped
+skip_reason = diff_unavailable
+```
+
+---
+
+## 17. Matrix builds
+
+La version 2 introduit les matrices statiques.
+
+```yaml
+strategy:
+  matrix:
+    node:
+      - "20"
+      - "22"
+
+    database:
+      - postgres
+      - mariadb
+```
+
+Rustkins produit le produit cartésien :
+
+```text
+node=20, database=postgres
+node=20, database=mariadb
+node=22, database=postgres
+node=22, database=mariadb
+```
+
+---
+
+## 17.1 Identifiant logique et variantes runtime
+
+L'identifiant YAML reste stable :
+
+```yaml
+jobs:
+  test:
+```
+
+Les identifiants runtime sont générés par Rustkins :
+
+```text
+test[node=20,database=postgres]
+test[node=20,database=mariadb]
+test[node=22,database=postgres]
+test[node=22,database=mariadb]
+```
+
+L'utilisateur ne peut pas interpoler l'identifiant YAML.
+
+Le champ `name` peut être interpolé :
+
+```yaml
+name: Tests Node ${{ matrix.node }} / ${{ matrix.database }}
+```
+
+---
+
+## 17.2 `exclude`
+
+```yaml
+strategy:
+  matrix:
+    node:
+      - "20"
+      - "22"
+
+    database:
+      - postgres
+      - mariadb
+
+    exclude:
+      - node: "20"
+        database: mariadb
+```
+
+Les variantes correspondant entièrement à une entrée `exclude` sont supprimées.
+
+---
+
+## 17.3 `include`
+
+```yaml
+strategy:
+  matrix:
+    node:
+      - "20"
+      - "22"
+
+    database:
+      - postgres
+
+    include:
+      - node: "23"
+        database: postgres
+        experimental: "true"
+```
+
+`include` permet :
+
+* d'ajouter une combinaison absente du produit cartésien ;
+* d'ajouter des propriétés supplémentaires à une variante.
+
+---
+
+## 17.4 Ordre d'expansion
+
+Rustkins applique :
+
+```text
+1. validation des axes
+2. génération du produit cartésien
+3. application de exclude
+4. application de include
+5. détection des doublons
+6. validation des limites
+7. compilation des variantes runtime
+```
+
+---
+
+## 17.5 Limites
+
+```text
+50 variantes maximum par job logique
+200 jobs runtime maximum par pipeline
+```
+
+Les jobs non matrix comptent également dans la limite globale de 200 jobs runtime.
+
+Une expansion dépassant une limite bloque la validation du pipeline.
+
+---
+
+## 17.6 Références matrix
+
+```yaml
+image: node:${{ matrix.node }}
+
+vars:
+  DATABASE_ENGINE: ${{ matrix.database }}
+```
+
+Une propriété référencée doit exister pour toutes les variantes dans lesquelles elle est utilisée.
+
+Une référence absente provoque une erreur de compilation.
+
+---
+
+## 18. Ressources
+
+La version 2 conserve les ressources CPU et mémoire :
+
+```yaml
+resources:
+  cpu: 1000
+  memory: 2048
+```
+
+### CPU
+
+Exprimé en milli-CPU.
+
+```text
+500  = 0,5 CPU
+1000 = 1 CPU
+2000 = 2 CPU
+```
+
+### Mémoire
+
+Exprimée en MiB.
+
+```text
+512  = 512 MiB
+1024 = 1 GiB
+2048 = 2 GiB
+```
+
+### Règles
+
+* valeurs strictement positives ;
+* limites appliquées au conteneur principal ;
+* ressources utilisées par le scheduler ;
+* les ressources des services doivent être prises en compte dans la capacité totale du job.
+
+Une future extension pourra permettre des ressources spécifiques par service.
+
+---
+
+## 19. Timeout
 
 ```yaml
 timeout: 600
 ```
 
-La valeur est exprimée en secondes.
+Le timeout est exprimé en secondes et s'applique au job complet, y compris :
 
-## Contraintes
+* démarrage des services ;
+* attente des healthchecks ;
+* restauration du cache ;
+* téléchargement des artifacts ;
+* exécution des steps ;
+* upload des artifacts ;
+* sauvegarde du cache.
 
-* optionnel ;
-* entier strictement positif ;
-* le timeout s'applique au job complet ;
-* aucun timeout par step n'est supporté en version 2.
-
-Si aucun timeout n'est fourni, Rustkins applique un timeout par défaut.
-
----
-
-## 15. Steps
-
-Chaque job doit contenir une liste ordonnée d'étapes.
-
-```yaml
-steps:
-  - run: npm ci
-  - run: npm test
-```
-
-## Contraintes
-
-* obligatoire ;
-* au moins une étape doit être présente ;
-* les steps sont exécutés séquentiellement ;
-* si une step échoue sans `continue_on_error`, le job échoue ;
-* les steps suivantes du même job ne sont pas exécutées après une erreur bloquante ;
-* si une step échoue avec `continue_on_error: true`, la step passe en `warning` et les steps suivantes continuent.
+Un timeout par step n'est pas supporté en version 2.
 
 ---
 
-## 15.1 Champ `run`
-
-Le champ `run` définit la commande exécutée.
-
-```yaml
-steps:
-  - run: npm ci
-```
-
-## Contraintes
-
-* obligatoire ;
-* chaîne non vide.
-
----
-
-## 15.2 Champ `name`
-
-Le champ `name` permet de donner un nom lisible à l'étape.
+## 20. Steps
 
 ```yaml
 steps:
   - name: Install dependencies
     run: npm ci
-```
-
-## Contraintes
-
-* optionnel ;
-* chaîne non vide si présent.
-
-## 15.3 Champ `continue_on_error`
-
-Le champ `continue_on_error` permet de rendre une step non bloquante.
-
-```yaml
-steps:
-  - name: Run lint
-    run: npm run lint
-    continue_on_error: true
 
   - name: Run tests
     run: npm test
+    continue_on_error: true
 ```
 
-Si la commande d'une step `continue_on_error` échoue :
+### Contraintes
 
-* la StepRun passe en `warning` ;
-* l'exécution du job continue avec la step suivante ;
-* le JobRun final passe en `warning` si aucune erreur bloquante ne survient ensuite.
+* liste non vide ;
+* exécution séquentielle ;
+* `run` obligatoire ;
+* `name` optionnel ;
+* `continue_on_error` vaut `false` par défaut.
 
-## Contraintes
-
-* optionnel ;
-* si absent, sa valeur par défaut est `false` ;
-* doit être un booléen.
-
----
-
-## 15.4 Commandes multi-lignes
-
-Les commandes multi-lignes sont autorisées.
+### Commandes multi-lignes
 
 ```yaml
 steps:
@@ -805,316 +1413,892 @@ steps:
       npm test
 ```
 
-Le moteur exécute le contenu de `run` comme un script shell dans le conteneur du job.
+### `continue_on_error`
+
+Si une step échoue avec :
+
+```yaml
+continue_on_error: true
+```
+
+Alors :
+
+```text
+StepRun = warning
+le job continue
+JobRun final = warning si aucune erreur bloquante ne survient
+```
 
 ---
 
-## 16. Artifacts
+## 21. Jobs optionnels
 
-La version 2 introduit les artifacts.
+```yaml
+optional: true
+```
 
-Un artifact est un fichier ou dossier produit par un job et sauvegardé par Rustkins après l'exécution du job.
+Un job optionnel qui rencontre une erreur métier termine en `warning` au lieu de `failed`.
+
+Une erreur d'infrastructure connue avant l'autorisation de démarrer
+peut déclencher le retry automatique. Après la perte d'un Worker déjà
+autorisé sans résultat confirmé, `retry.worker_loss` s'applique,
+indépendamment de `optional`.
+
+Valeur par défaut :
+
+```yaml
+optional: false
+```
+
+---
+
+## 22. Services / sidecars
+
+Un service est un conteneur auxiliaire lié à un job.
+
+```yaml
+services:
+  database:
+    image: postgres:16
+
+    vars:
+      POSTGRES_DB: application
+      POSTGRES_USER: application
+
+    secrets:
+      POSTGRES_PASSWORD: postgres-test-password
+
+    healthcheck:
+      command: pg_isready -U application
+      interval: 5
+      timeout: 3
+      retries: 10
+```
+
+Rustkins ne distingue pas les termes service et sidecar dans le modèle YAML.
+
+---
+
+## 22.1 Réseau isolé
+
+Pour chaque job utilisant des services, Rustkins crée un réseau Docker temporaire dédié.
+
+```text
+réseau du job
+├── conteneur principal
+├── service database
+└── autres services éventuels
+```
+
+Le service est accessible par son identifiant YAML :
+
+```text
+database:5432
+```
+
+Le réseau est supprimé à la fin du job.
+
+Aucun port n'est publié sur l'hôte Docker.
+
+---
+
+## 22.2 Port personnalisé
+
+Pour faire écouter un service sur un port différent, l'utilisateur configure directement le logiciel avec `command`.
+
+Exemple MariaDB :
+
+```yaml
+services:
+  mariadb-test:
+    image: mariadb:11
+
+    command:
+      - --port=3307
+
+    vars:
+      MARIADB_USER: user
+      MARIADB_DATABASE: mawster-testing
+
+    secrets:
+      MARIADB_PASSWORD: mariadb-user-password
+      MARIADB_ROOT_PASSWORD: mariadb-root-password
+```
+
+Le conteneur principal utilise :
+
+```text
+mariadb-test:3307
+```
+
+Il n'existe pas de champ `ports` en version 2.
+
+---
+
+## 22.3 Commande d'un service
+
+```yaml
+command:
+  - --port=3307
+```
+
+Le champ `command` remplace ou complète la commande de démarrage selon le comportement de l'image Docker.
+
+Il est recommandé d'utiliser une liste de chaînes.
+
+---
+
+## 22.4 Variables et secrets d'un service
+
+Les services supportent :
+
+```yaml
+vars:
+  KEY: value
+
+secrets:
+  PASSWORD: secret-name
+```
+
+Les secrets du service ne sont injectés que dans ce service.
+
+Ils ne sont pas automatiquement injectés dans le conteneur principal.
+
+---
+
+## 22.5 Healthcheck
+
+Syntaxe simplifiée :
+
+```yaml
+healthcheck:
+  command: pg_isready -U application
+  interval: 5
+  timeout: 3
+  start_period: 10
+  retries: 10
+```
+
+| Champ | Obligatoire | Description |
+|---|---:|---|
+| `command` | Oui | Commande de vérification. |
+| `interval` | Non | Intervalle entre essais, en secondes. |
+| `timeout` | Non | Timeout d'un essai, en secondes. |
+| `start_period` | Non | Délai initial, en secondes. |
+| `retries` | Non | Nombre maximal d'échecs. |
+
+Rustkins attend que tous les services possédant un healthcheck deviennent sains avant d'exécuter la première step.
+
+Si un service ne devient pas sain :
+
+```text
+JobRun = failed
+error_type = service_unhealthy
+```
+
+---
+
+## 22.6 Nettoyage des services
+
+À la fin du job, Rustkins doit supprimer :
+
+* les conteneurs de services ;
+* le conteneur principal ;
+* le réseau temporaire ;
+* les volumes anonymes temporaires ;
+* les fichiers de secrets temporaires.
+
+Le nettoyage doit être tenté même après :
+
+* échec ;
+* annulation ;
+* timeout ;
+* crash récupérable.
+
+---
+
+## 22.7 Volumes
+
+Les volumes hôte sont interdits.
+
+Sont autorisés :
+
+* volumes anonymes temporaires ;
+* volumes gérés par Rustkins et limités à la durée du job.
+
+Les volumes sont supprimés à la fin du job.
+
+---
+
+## 23. Cache
+
+La version 2 introduit un cache déclaratif.
+
+```yaml
+cache:
+  - name: npm
+
+    scope: branch
+
+    paths:
+      - .npm/
+
+    key:
+      prefix: npm
+      files:
+        - package-lock.json
+
+    restore:
+      prefixes:
+        - npm
+```
+
+Le cache est une optimisation.
+
+Il ne doit pas être considéré comme un résultat officiel du pipeline.
+
+---
+
+## 23.1 Nom du cache
+
+```yaml
+name: npm
+```
+
+Le nom :
+
+* identifie le cache dans les logs ;
+* distingue plusieurs caches d'un job ;
+* doit être unique dans le job.
+
+---
+
+## 23.2 Paths
+
+```yaml
+paths:
+  - .npm/
+  - node_modules/.cache/
+```
+
+Les chemins sont relatifs au workspace.
+
+### Contraintes
+
+* chemins relatifs uniquement ;
+* chemins absolus interdits ;
+* `../` interdit ;
+* sortie du workspace interdite ;
+* symlinks sortant du workspace interdits.
+
+---
+
+## 23.3 Construction de la clé
+
+```yaml
+key:
+  prefix: npm
+  files:
+    - package-lock.json
+```
+
+Rustkins calcule un hash SHA-256 déterministe à partir :
+
+* des chemins déclarés ;
+* du contenu des fichiers ;
+* de leur ordre normalisé.
+
+Clé logique :
+
+```text
+<prefix>-<sha256>
+```
 
 Exemple :
 
-```yaml
-jobs:
-  build:
-    image: node:22
-
-    steps:
-      - run: npm ci
-      - run: npm run build
-
-    artifacts:
-      paths:
-        - dist/**
+```text
+npm-4c9f8a76...
 ```
 
-## 16.1 Upload d'artifacts
+Une modification d'un fichier déclaré produit une nouvelle clé.
 
-Le champ `artifacts.paths` définit les fichiers ou dossiers à sauvegarder.
+---
+
+## 23.4 Scope
+
+Valeurs supportées :
+
+```text
+branch
+pipeline
+project
+```
+
+### `branch`
+
+Cache isolé par branche.
+
+Valeur par défaut recommandée :
+
+```yaml
+scope: branch
+```
+
+### `pipeline`
+
+Cache partagé entre les branches du même pipeline.
+
+### `project`
+
+Cache partagé entre les pipelines du même projet.
+
+Un cache n'est jamais partagé entre plusieurs projets en version 2.
+
+---
+
+## 23.5 Restauration exacte
+
+Avant les steps, Rustkins recherche d'abord la clé exacte.
+
+Si elle existe :
+
+* l'archive est téléchargée ;
+* son intégrité est vérifiée ;
+* les paths sont restaurés dans le workspace.
+
+---
+
+## 23.6 Restauration par préfixe
+
+```yaml
+restore:
+  prefixes:
+    - npm-node-${{ matrix.node }}
+    - npm
+```
+
+Si la clé exacte n'existe pas, Rustkins essaie les préfixes dans l'ordre.
+
+Pour chaque préfixe, il sélectionne le cache compatible créé le plus récemment.
+
+Exemple :
+
+```text
+clé demandée : npm-B
+cache exact absent
+préfixe npm trouvé : npm-A
+restauration de npm-A
+```
+
+Le job peut ensuite compléter le cache et créer la nouvelle clé `npm-B`.
+
+---
+
+## 23.7 Cache immuable
+
+Une clé de cache existante ne peut jamais être remplacée.
+
+Si plusieurs jobs tentent d'enregistrer la même clé :
+
+```text
+le premier upload valide crée le cache
+les suivants ignorent l'upload
+```
+
+Cela évite les écrasements concurrents et les contenus variables pour une même clé.
+
+---
+
+## 23.8 Sauvegarde
+
+Le cache est sauvegardé après un résultat :
+
+```text
+success
+warning
+```
+
+Il n'est pas sauvegardé après :
+
+```text
+failed
+cancelled
+dead_lettered
+```
+
+Si la clé exacte existe déjà, aucun upload n'est effectué.
+
+---
+
+## 23.9 Erreur de cache
+
+Une erreur de restauration ou de sauvegarde du cache ne fait pas échouer le job.
+
+Elle produit un événement ou avertissement technique :
+
+```text
+cache_restore_failed
+cache_save_failed
+```
+
+Le cache reste une optimisation non garantie.
+
+---
+
+## 23.10 Cache et matrix
+
+```yaml
+key:
+  prefix: npm-node-${{ matrix.node }}
+  files:
+    - package-lock.json
+```
+
+Chaque variante peut ainsi disposer d'une clé distincte.
+
+---
+
+## 24. Artifacts
+
+La version 2 remplace la forme unique de la version 1 par une liste d'artifacts nommés.
 
 ```yaml
 artifacts:
-  paths:
-    - dist/**
-    - coverage/**
+  - name: application
+    paths:
+      - dist/**
+    when: success
+    retention: 30
+
+  - name: test-reports
+    paths:
+      - reports/**
+    when: always
+    retention: 7
 ```
-
-## Contraintes
-
-* `artifacts` est optionnel ;
-* `paths` est obligatoire si `artifacts` est présent ;
-* `paths` doit être une liste ;
-* chaque path doit être une chaîne non vide ;
-* les patterns glob simples sont autorisés.
 
 ---
 
-## 16.2 Téléchargement automatique des artifacts
+## 24.1 Champs d'un artifact
 
-En version 2, un job télécharge automatiquement les artifacts des jobs listés dans `needs`.
+| Champ | Obligatoire | Description |
+|---|---:|---|
+| `name` | Oui | Nom logique de l'artifact. |
+| `paths` | Oui | Fichiers et dossiers à archiver. |
+| `when` | Non | Politique d'upload. Défaut : `success`. |
+| `retention` | Non | Durée de rétention demandée, en jours. |
+
+### Valeurs de `when`
+
+```text
+success
+always
+on_failure
+```
+
+`warning` est considéré comme compatible avec `success`.
+
+### Rétention
+
+La valeur demandée reste limitée par les politiques du projet et de l'instance.
+
+Rustkins peut réduire une rétention demandée supérieure à la limite autorisée.
+
+---
+
+## 24.2 Archive
+
+Chaque artifact est stocké sous forme d'archive `tar.gz`.
+
+Rustkins conserve :
+
+* nom ;
+* job producteur ;
+* variante matrix éventuelle ;
+* taille ;
+* checksum SHA-256 ;
+* clé RustFS ;
+* date d'expiration.
+
+---
+
+## 24.3 Artifacts et matrix
+
+Chaque variante produit ses propres artifacts.
+
+Exemples :
+
+```text
+test[node=20]/test-reports
+test[node=22]/test-reports
+```
+
+Les artifacts de variantes différentes ne sont jamais fusionnés implicitement.
+
+---
+
+## 25. Téléchargement des artifacts
+
+La consommation des artifacts est déclarée séparément :
+
+```yaml
+artifact_download:
+  auto: false
+
+  items:
+    - from: build
+      name: application
+      path: ./release
+```
+
+---
+
+## 25.1 Mode automatique
+
+Pour conserver la compatibilité conceptuelle avec la version 1 :
+
+```text
+artifact_download absent
+→ téléchargement automatique des artifacts des jobs listés dans needs
+```
+
+Forme explicite :
+
+```yaml
+artifact_download:
+  auto: true
+```
+
+---
+
+## 25.2 Désactivation du mode automatique
+
+```yaml
+artifact_download:
+  auto: false
+  items: []
+```
+
+Aucun artifact n'est restauré automatiquement.
+
+---
+
+## 25.3 Téléchargement sélectif
+
+```yaml
+artifact_download:
+  auto: false
+
+  items:
+    - from: build
+      name: application
+      path: ./release
+```
+
+### Contraintes
+
+* `from` doit référencer un job dans `needs` ;
+* `name` doit correspondre à un artifact déclaré par le job source ;
+* `path` doit rester dans le workspace ;
+* les collisions de fichiers doivent être détectées.
+
+---
+
+## 25.4 Source matrix
+
+Si `from` référence un job matrix, Rustkins télécharge les artifacts de toutes les variantes compatibles.
+
+Ils sont restaurés dans des sous-dossiers séparés.
+
+Exemple :
+
+```text
+./reports/test-node-20/
+./reports/test-node-22/
+```
+
+Le nom du sous-dossier est généré de manière déterministe à partir de la variante runtime.
+
+---
+
+## 26. Environnements
+
+Un job peut être lié à un environnement Rustkins :
+
+```yaml
+environment:
+  name: production
+  url: https://example.com
+```
+
+Un job lié à un environnement est considéré comme un job de déploiement.
+
+Il reste exécuté comme un job Docker classique.
+
+---
+
+## 26.1 Environnement existant
+
+L'environnement doit exister dans Rustkins avant l'exécution.
+
+Le YAML ne peut pas créer automatiquement un environnement.
+
+Si l'environnement est absent :
+
+```text
+JobRun = failed
+error_type = environment_not_found
+```
+
+---
+
+## 26.2 Protections
+
+Les protections sont configurées côté Rustkins, par exemple :
+
+* approbation obligatoire ;
+* rôles autorisés ;
+* branches autorisées ;
+* secrets accessibles ;
+* concurrence maximale.
+
+Ces règles ne peuvent pas être affaiblies depuis le YAML.
+
+---
+
+## 26.3 Secrets d'environnement
+
+Un job lié à un environnement peut demander des secrets de cet environnement.
+
+Le secret doit toutefois être explicitement référencé dans `secrets`.
+
+Rustkins n'injecte jamais automatiquement tous les secrets d'un environnement.
+
+---
+
+## 26.4 Concurrence
+
+En version 2 :
+
+```text
+un seul job de déploiement actif par environnement
+```
+
+Les jobs suivants attendent dans une file FIFO.
+
+Statut recommandé :
+
+```text
+waiting_environment
+```
+
+Le verrou est libéré lorsque le job atteint un état final :
+
+```text
+success
+warning
+failed
+cancelled
+dead_lettered
+```
+
+Le scheduler doit pouvoir récupérer et libérer un verrou abandonné après un crash.
+
+---
+
+## 26.5 URL
+
+```yaml
+environment:
+  name: production
+  url: https://example.com
+```
+
+L'URL est informative et peut être affichée dans l'interface et l'historique de déploiement.
+
+---
+
+## 27. Déploiements Swarm et Kubernetes
+
+La version 2 n'introduit pas de DSL `deploy`.
+
+Un déploiement est un job classique associé à un environnement.
+
+Exemple Kubernetes :
+
+```yaml
+jobs:
+  deploy:
+    environment:
+      name: production
+
+    image: alpine/helm:latest
+
+    secrets:
+      KUBECONFIG:
+        from: production-kubeconfig
+        target:
+          type: file
+          path: /run/secrets/kubeconfig
+
+    steps:
+      - run: |
+          helm upgrade --install application ./helm \
+            --kubeconfig /run/secrets/kubeconfig
+```
+
+Exemple Docker Swarm :
+
+```yaml
+jobs:
+  deploy:
+    environment:
+      name: production
+
+    image: docker:cli
+
+    secrets:
+      DOCKER_CONFIG:
+        from: production-docker-config
+        target:
+          type: file
+          path: /run/secrets/docker-config.json
+
+    steps:
+      - run: docker stack deploy -c stack.yml application
+```
+
+Les credentials, protections et permissions sont gérés par Rustkins.
+
+---
+
+## 28. Gestion des erreurs
+
+### Erreur métier
+
+Exemples :
+
+* commande retournant un code non nul ;
+* tests échoués ;
+* build invalide.
+
+Comportement :
+
+* échec normal du job ;
+* pas de retry automatique ;
+* `optional` et `continue_on_error` peuvent produire un warning.
+
+### Erreur d'infrastructure
+
+Exemples :
+
+* Docker indisponible ;
+* perte réseau ;
+* échec temporaire RustFS ;
+* worker perdu.
+
+Comportement :
+
+* retry avant autorisation de démarrer selon la politique runtime ;
+* après perte d'un Worker autorisé sans résultat confirmé :
+  `indeterminate` par défaut, ou nouvelle tentative avec
+  `retry.worker_loss: unsafe` et des tentatives restantes ;
+* passage possible en `dead_lettered` après épuisement des tentatives
+  pour les pannes antérieures à l'autorisation.
+
+### Erreur de configuration
+
+Exemples :
+
+* secret obligatoire absent ;
+* environnement inconnu ;
+* matrix trop grande ;
+* job inconnu dans `needs`.
+
+Comportement :
+
+* validation bloquée avant exécution ou job refusé avant dispatch selon le moment de détection.
+
+---
+
+## 29. Statuts supplémentaires de la spécification v2
+
+### PipelineRun
+
+```text
+queued
+running
+waiting_approval
+success
+warning
+failed
+cancelled
+indeterminate
+```
+
+### JobRun
+
+```text
+waiting_dependencies
+waiting_environment
+waiting_approval
+waiting_resources
+queued
+running
+success
+warning
+failed
+skipped
+cancel_requested
+cancelled
+retrying
+dead_lettered
+indeterminate
+```
+
+### Service runtime
+
+```text
+creating
+starting
+healthy
+unhealthy
+stopped
+removed
+```
+
+### Cache operation
+
+```text
+miss
+restored_exact
+restored_prefix
+saved
+already_exists
+failed
+```
+
+---
+
+## 30. Normalisation
+
+La normalisation transforme le YAML en modèle interne complet.
 
 Exemple :
 
 ```yaml
 jobs:
-  build:
-    image: rust:latest
-
-    steps:
-      - run: cargo build --release
-
-    artifacts:
-      paths:
-        - target/release/my-app
-
-  package:
-    needs:
-      - build
-
-    image: alpine:latest
-
-    steps:
-      - run: tar -czf my-app.tar.gz target/release/my-app
-```
-
-Dans cet exemple :
-
-1. le job `build` produit `target/release/my-app` ;
-2. Rustkins sauvegarde ce fichier comme artifact ;
-3. le job `package` dépend de `build` ;
-4. Rustkins restaure automatiquement les artifacts de `build` avant d'exécuter `package`.
-
----
-
-## 16.3 Limites des artifacts en version 2
-
-La version 2 ne définit pas encore :
-
-* de nom explicite d'artifact ;
-* de durée de rétention par pipeline ;
-* de téléchargement sélectif ;
-* de partage d'artifacts entre pipelines différents.
-
-Ces fonctionnalités pourront être ajoutées dans une version ultérieure.
-
----
-
-## 17. Politique d'exécution `run_if`
-
-La version 2 introduit le champ `run_if`.
-
-Il permet de contrôler l'exécution d'un job selon le statut de ses dépendances.
-
-```yaml
-jobs:
-  cleanup:
-    needs:
-      - test
-
-    run_if: always
-
-    image: alpine:latest
-
-    steps:
-      - run: echo "cleanup"
-```
-
-## 17.1 Valeurs supportées
-
-| Valeur        | Description                                                                        |
-| ------------- | ---------------------------------------------------------------------------------- |
-| `all_success` | Le job s'exécute uniquement si toutes ses dépendances sont non bloquantes (`success` ou `warning`). |
-| `always`      | Le job s'exécute dès que ses dépendances sont terminées, même si elles ont échoué. |
-| `on_failure`  | Le job s'exécute uniquement si au moins une dépendance a échoué.                   |
-
-## 17.2 Valeur par défaut
-
-Si `run_if` est absent, Rustkins applique :
-
-```yaml
-run_if: all_success
-```
-
----
-
-## 17.3 Exemple `always`
-
-```yaml
-jobs:
   test:
     image: node:22
 
-    steps:
-      - run: npm test
-
-  cleanup:
-    needs:
-      - test
-
-    run_if: always
-
-    image: alpine:latest
-
-    steps:
-      - run: echo "cleanup"
-```
-
-Dans cet exemple, `cleanup` est exécuté même si `test` échoue.
-
----
-
-## 17.4 Exemple `on_failure`
-
-```yaml
-jobs:
-  test:
-    image: node:22
-
-    steps:
-      - run: npm test
-
-  failure-report:
-    needs:
-      - test
-
-    run_if: on_failure
-
-    image: alpine:latest
-
-    steps:
-      - run: echo "Tests failed"
-```
-
-Dans cet exemple, `failure-report` est exécuté uniquement si `test` échoue.
-
----
-
-## 17.5 Cas d'un job sans dépendance
-
-Pour un job sans `needs`, `run_if` n'a pas d'effet pratique.
-
-Un job sans dépendance est prêt à être exécuté dès le début du pipeline.
-
----
-
-## 18. Gestion des erreurs d'exécution
-
-Si un job échoue :
-
-* son statut devient `failed` ;
-* les jobs dépendants avec `run_if: all_success` passent `skipped` ;
-* les jobs dépendants avec `run_if: always` peuvent s'exécuter ;
-* les jobs dépendants avec `run_if: on_failure` peuvent s'exécuter.
-
-Si un job termine en `warning` :
-
-* il est considéré comme terminé et non bloquant ;
-* les jobs dépendants avec `run_if: all_success` peuvent s'exécuter ;
-* les jobs dépendants avec `run_if: on_failure` ne s'exécutent pas uniquement à cause de ce warning ;
-* le PipelineRun final devient `warning` si aucun job obligatoire ne termine en `failed`.
-
-Un job `indeterminate` n'a pas de résultat final connu : il bloque tous ses
-descendants jusqu'à résolution. La relance automatique après perte du Worker
-nécessite `retry.worker_loss: unsafe` sur ce job.
-
-Exemple :
-
-```text
-build -> failed
-
-test:
-  needs: [build]
-  run_if: all_success
-  result: skipped
-
-cleanup:
-  needs: [build]
-  run_if: always
-  result: success
-
-failure-report:
-  needs: [build]
-  run_if: on_failure
-  result: success
-```
-
-Exemple avec warning :
-
-```text
-audit -> warning
-
-package:
-  needs: [audit]
-  run_if: all_success
-  result: success
-
-failure-report:
-  needs: [audit]
-  run_if: on_failure
-  result: skipped
-
-pipeline result: warning
-```
-
----
-
-## 19. Fonctionnalités hors périmètre version 2
-
-Les fonctionnalités suivantes ne sont pas supportées dans cette version :
-
-```text
-secrets
-cache
-services
-sidecars
-matrix
-when
-conditions par branche au niveau job
-conditions par fichiers modifiés
-timeout par step
-variables par step
-artifacts nommés
-artifacts entre pipelines
-pull request trigger
-tag trigger
-```
-
-L'utilisation de ces champs doit provoquer une erreur de validation.
-
----
-
-## 20. Validation du pipeline
-
-Avant exécution, Rustkins effectue les validations suivantes :
-
-1. lecture du YAML ;
-2. validation de la structure ;
-3. validation des champs obligatoires ;
-4. validation des types ;
-5. validation des enums ;
-6. validation des dépendances ;
-7. détection des cycles ;
-8. normalisation des valeurs par défaut ;
-9. compilation vers le modèle interne.
-
----
-
-## 21. Normalisation
-
-La normalisation transforme le YAML utilisateur en modèle complet prêt à être exécuté.
-
-Exemple YAML :
-
-```yaml
-jobs:
-  test:
-    needs:
-      - build
-
-    image: node:22
+    cache:
+      - name: npm
+        paths:
+          - .npm/
+        key:
+          prefix: npm
+          files:
+            - package-lock.json
 
     steps:
       - run: npm test
@@ -1124,71 +2308,132 @@ Après normalisation :
 
 ```text
 job.id = "test"
+job.name = "test"
 job.image = "node:22"
-job.needs = ["build"]
-job.timeout = default_timeout
+job.needs = []
 job.run_if = all_success
 job.optional = false
 job.retry.worker_loss = never
-job.resources.cpu = default_cpu
-job.resources.memory = default_memory
+job.timeout = default_timeout
+job.resources = default_resources
 job.vars = merge(global_vars, job_vars)
+job.secrets = merge(global_secrets, job_secrets)
+job.when = always_match
+job.strategy = no_matrix
+job.services = []
+job.cache[0].scope = branch
+job.cache[0].restore.prefixes = []
+job.artifact_download.auto = true
+job.environment = none
 ```
 
 ---
 
-## 22. Modèle interne
+## 31. Compilation matrix
 
-Après validation, le YAML est transformé en représentation interne.
+Après normalisation, un job matrix est expansé en plusieurs définitions runtime.
 
 Exemple :
+
+```yaml
+jobs:
+  test:
+    strategy:
+      matrix:
+        node: ["20", "22"]
+```
+
+Compilation :
+
+```text
+LogicalJobDefinition("test")
+  → RuntimeJobDefinition("test[node=20]")
+  → RuntimeJobDefinition("test[node=22]")
+```
+
+Chaque variante reçoit :
+
+* ses valeurs matrix ;
+* son image interpolée ;
+* ses variables interpolées ;
+* ses caches résolus ;
+* ses services résolus ;
+* ses artifacts résolus.
+
+---
+
+## 32. Modèle interne indicatif
 
 ```rust
 PipelineDefinition {
     version: 2,
-    name: "Backend CI",
+    name: "Application CI/CD",
+    default_image: Some("node:22"),
     triggers: vec![
-        Trigger::Push {
-            branches: vec!["main", "develop"]
+        Trigger::Push { /* ... */ },
+        Trigger::PullRequest {
+            checkout: PullRequestCheckout::Merge,
+            /* ... */
         },
-        Trigger::Manual,
-        Trigger::Api
+        Trigger::Manual { /* inputs */ },
+        Trigger::Api { /* inputs */ },
     ],
-    vars: HashMap::from([
-        ("NODE_ENV", "test"),
-        ("RUST_LOG", "info")
-    ]),
+    vars: HashMap::new(),
+    secrets: vec![],
     jobs: vec![
-        JobDefinition {
-            id: "build",
-            image: "node:22",
+        LogicalJobDefinition {
+            id: "test",
+            display_name: Some(
+                "Tests Node ${{ matrix.node }}"
+            ),
             needs: vec![],
             run_if: RunPolicy::AllSuccess,
+            when: WhenCondition::default(),
             optional: false,
-            timeout_seconds: Some(600),
-            resources: ResourceRequirements {
-                cpu_millis: Some(1000),
-                memory_mib: Some(2048)
-            },
-            vars: HashMap::new(),
-            steps: vec![
-                StepDefinition {
-                    name: Some("Install dependencies"),
-                    run: "npm ci",
-                    continue_on_error: false
+            image: "node:${{ matrix.node }}",
+            strategy: Some(MatrixStrategy {
+                axes: /* ... */,
+                include: /* ... */,
+                exclude: /* ... */,
+            }),
+            services: vec![
+                ServiceDefinition {
+                    id: "database",
+                    image: "postgres:16",
+                    command: vec![],
+                    vars: HashMap::new(),
+                    secrets: vec![],
+                    healthcheck: Some(HealthcheckDefinition {
+                        command: "pg_isready -U application",
+                        interval_seconds: 5,
+                        timeout_seconds: 3,
+                        start_period_seconds: 0,
+                        retries: 10,
+                    }),
                 }
             ],
-            artifacts: Some(ArtifactDefinition {
-                paths: vec!["dist/**"]
-            })
+            caches: vec![
+                CacheDefinition {
+                    name: "npm",
+                    scope: CacheScope::Branch,
+                    paths: vec![".npm/"],
+                    key_prefix: "npm",
+                    key_files: vec!["package-lock.json"],
+                    restore_prefixes: vec!["npm"],
+                }
+            ],
+            artifacts: vec![],
+            artifact_download: ArtifactDownloadPolicy::Auto,
+            environment: None,
+            steps: vec![],
         }
-    ]
+    ],
 }
 ```
 
 ---
 
-## 23. Schéma logique
+## 33. Schéma logique
 
 ```yaml
 version: 2
@@ -1200,21 +2445,91 @@ image: string
 on:
   push:
     branches:
-      - string
+      include:
+        - string
+      exclude:
+        - string
+    tags:
+      include:
+        - string
+      exclude:
+        - string
 
-  manual: {}
+  pull_request:
+    branches:
+      include:
+        - string
+      exclude:
+        - string
+    actions:
+      - opened | synchronize | reopened
+    checkout: head | merge
 
-  api: {}
+  manual:
+    inputs:
+      <input_name>:
+        type: string | integer | boolean | choice
+        required: boolean
+        default: any
+        options:
+          - any
+
+  api:
+    inputs:
+      <input_name>:
+        type: string | integer | boolean | choice
+        required: boolean
+        default: any
+        options:
+          - any
 
 vars:
   KEY: string
 
+secrets:
+  ENV_NAME: secret-name
+
 jobs:
   <job_id>:
+    name: string
+
     needs:
       - <job_id>
 
     run_if: all_success | always | on_failure
+
+    when:
+      branches:
+        include:
+          - string
+        exclude:
+          - string
+
+      tags:
+        include:
+          - string
+        exclude:
+          - string
+
+      changed:
+        include:
+          - string
+        exclude:
+          - string
+
+      trigger:
+        - push | pull_request | manual | api
+
+    strategy:
+      matrix:
+        <axis>:
+          - string
+
+        include:
+          - object
+
+        exclude:
+          - object
 
     image: string
 
@@ -1226,11 +2541,43 @@ jobs:
     vars:
       KEY: string
 
+    secrets:
+      ENV_NAME: secret-name
+
     resources:
       cpu: integer
       memory: integer
 
     timeout: integer
+
+    services:
+      <service_id>:
+        image: string
+        command:
+          - string
+        vars:
+          KEY: string
+        secrets:
+          ENV_NAME: secret-name
+        healthcheck:
+          command: string
+          interval: integer
+          timeout: integer
+          start_period: integer
+          retries: integer
+
+    cache:
+      - name: string
+        scope: branch | pipeline | project
+        paths:
+          - string
+        key:
+          prefix: string
+          files:
+            - string
+        restore:
+          prefixes:
+            - string
 
     steps:
       - name: string
@@ -1238,207 +2585,222 @@ jobs:
         continue_on_error: boolean
 
     artifacts:
-      paths:
-        - string
+      - name: string
+        paths:
+          - string
+        when: success | always | on_failure
+        retention: integer
+
+    artifact_download:
+      auto: boolean
+      items:
+        - from: <job_id>
+          name: string
+          path: string
+
+    environment:
+      name: string
+      url: string
 ```
 
 ---
 
-## 24. Schéma JSON simplifié
+## 34. Contraintes non exprimées par un schéma JSON simple
 
-```json
-{
-  "type": "object",
-  "required": ["version", "name", "on", "jobs"],
-  "properties": {
-    "version": {
-      "type": "integer",
-      "const": 2
-    },
-    "name": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 100
-    },
-    "image": {
-      "type": "string",
-      "minLength": 1
-    },
-    "on": {
-      "type": "object",
-      "minProperties": 1,
-      "properties": {
-        "push": {
-          "type": "object",
-          "required": ["branches"],
-          "properties": {
-            "branches": {
-              "type": "array",
-              "minItems": 1,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          },
-          "additionalProperties": false
-        },
-        "manual": {
-          "type": "object",
-          "maxProperties": 0
-        },
-        "api": {
-          "type": "object",
-          "maxProperties": 0
-        }
-      },
-      "additionalProperties": false
-    },
-    "vars": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
-    },
-    "jobs": {
-      "type": "object",
-      "minProperties": 1,
-      "additionalProperties": {
-        "type": "object",
-        "required": ["steps"],
-        "properties": {
-          "needs": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "run_if": {
-            "type": "string",
-            "enum": ["all_success", "always", "on_failure"]
-          },
-          "optional": {
-            "type": "boolean"
-          },
-          "retry": {
-            "type": "object",
-            "required": ["worker_loss"],
-            "properties": {
-              "worker_loss": {
-                "type": "string",
-                "enum": ["never", "unsafe"]
-              }
-            },
-            "additionalProperties": false
-          },
-          "image": {
-            "type": "string",
-            "minLength": 1
-          },
-          "vars": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "resources": {
-            "type": "object",
-            "properties": {
-              "cpu": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "memory": {
-                "type": "integer",
-                "minimum": 1
-              }
-            },
-            "additionalProperties": false
-          },
-          "timeout": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "steps": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "object",
-              "required": ["run"],
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "run": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "continue_on_error": {
-                  "type": "boolean"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "artifacts": {
-            "type": "object",
-            "required": ["paths"],
-            "properties": {
-              "paths": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
-            "additionalProperties": false
-          }
-        },
-        "additionalProperties": false
-      }
-    }
-  },
-  "additionalProperties": false
-}
-```
-
----
-
-## 25. Contraintes non exprimées par le schéma JSON
-
-Certaines règles doivent être validées par le moteur Rustkins :
+Les validations suivantes doivent être réalisées par le moteur Rustkins :
 
 * les jobs référencés dans `needs` doivent exister ;
-* le graphe des dépendances ne doit contenir aucun cycle ;
-* les identifiants de jobs doivent être uniques ;
-* chaque job doit avoir une image résolue, soit par `jobs.<job_id>.image`, soit par l'image globale `image` ;
-* `optional` absent doit être normalisé à `false` ;
-* `retry` absent doit être normalisé à `worker_loss: never` ;
-* `continue_on_error` absent doit être normalisé à `false` ;
-* une step en `warning` doit rendre le job `warning` si aucune erreur bloquante ne survient ensuite ;
-* un job optionnel qui rencontre une erreur métier doit terminer en `warning`, pas en `failed` ;
-* les artifacts des jobs dans `needs` doivent être restaurés avant l'exécution du job dépendant ;
-* les variables globales et les variables de job doivent être fusionnées correctement ;
-* les ressources demandées doivent pouvoir être admises par au moins un worker ;
-* un job sans `needs` ne doit pas dépendre du résultat d'un autre job pour son `run_if`.
+* le DAG ne doit contenir aucun cycle ;
+* chaque job doit avoir une image résolue ;
+* les identifiants YAML des jobs ne peuvent pas contenir d'interpolation ;
+* les références matrix doivent exister dans toutes les variantes concernées ;
+* l'expansion matrix ne doit pas dépasser 50 variantes par job ;
+* le pipeline ne doit pas dépasser 200 jobs runtime ;
+* une dépendance vers un job matrix représente toutes ses variantes ;
+* les secrets obligatoires doivent être accessibles avant le dispatch ;
+* les secrets d'une pull request externe ne doivent jamais être injectés ;
+* les environnements doivent exister ;
+* les protections d'environnement doivent être appliquées hors du YAML ;
+* un seul job de déploiement peut détenir le verrou d'un environnement ;
+* les chemins de cache et d'artifacts doivent rester dans le workspace ;
+* les services ne peuvent pas publier de port sur l'hôte ;
+* les volumes hôte sont interdits ;
+* les caches sont immuables ;
+* une clé de cache existante ne doit jamais être écrasée ;
+* les artifacts de matrix doivent être séparés par variante ;
+* les téléchargements sélectifs doivent référencer des jobs dépendants ;
+* `when.changed` non évaluable doit produire `skipped` ;
+* `run_if` et `when` doivent être tous les deux satisfaits ;
+* les secrets doivent être masqués avant persistance ou diffusion des logs.
 
 ---
 
-## 26. Évolution future
+## 35. Fonctionnalités hors périmètre version 2
 
-Les fonctionnalités suivantes sont candidates pour une version 3 de la spécification :
+Les fonctionnalités suivantes ne sont pas supportées :
 
-* `when` ;
-* cache ;
-* services/sidecars ;
-* secrets ;
-* matrix ;
-* triggers pull request ;
-* triggers tags ;
-* artifacts nommés ;
-* téléchargement sélectif des artifacts ;
-* variables par step.
+```text
+expressions booléennes libres
+langage d'expression complet
+fonctions comme hash_files()
+needs dynamiques
+identifiants de job dynamiques
+matrix dynamique générée par un job
+matrix dépassant les limites configurées
+volumes hôte dans les services
+publication de ports de services sur l'hôte
+services persistants entre plusieurs jobs
+cache partagé entre plusieurs projets
+cache mutable
+DSL de déploiement Kubernetes natif
+DSL de déploiement Docker Swarm natif
+création d'environnements depuis le YAML
+désactivation des protections d'environnement depuis le YAML
+secrets injectés dans les pull requests externes
+timeout par step
+variables par step
+```
+
+---
+
+## 36. Validation du pipeline
+
+Avant exécution, Rustkins réalise :
+
+1. lecture du YAML ;
+2. validation syntaxique ;
+3. validation de la version ;
+4. validation des champs ;
+5. validation des types ;
+6. validation des enums ;
+7. validation des triggers ;
+8. validation des inputs ;
+9. validation des références de jobs ;
+10. détection des cycles ;
+11. validation des conditions `when` ;
+12. validation des matrices ;
+13. contrôle des limites d'expansion ;
+14. validation des services ;
+15. validation des caches ;
+16. validation des artifacts ;
+17. validation des environnements référencés ;
+18. normalisation ;
+19. expansion matrix ;
+20. interpolation ;
+21. compilation vers le modèle interne ;
+22. création d'une `PipelineVersion` immuable.
+
+---
+
+## 37. Critères de validation de la spécification v2
+
+La spécification v2 est considérée correctement implémentée si :
+
+1. Un pipeline `version: 2` est parsé et validé.
+2. Les pipelines versions 1 et 2 restent supportés.
+3. Les secrets courts et longs sont acceptés.
+4. Les secrets globaux et de job sont fusionnés.
+5. Un secret peut être injecté comme variable.
+6. Un secret peut être injecté comme fichier.
+7. Un secret obligatoire absent bloque le job.
+8. Un secret optionnel absent ne bloque pas le job.
+9. Les secrets sont masqués avant les logs persistés et SSE.
+10. Les secrets externes ne sont pas injectés dans une PR de fork.
+11. `when` combine les catégories avec `AND`.
+12. Les valeurs d'une liste `when` sont combinées avec `OR`.
+13. `when.changed` fonctionne sur un push.
+14. `when.changed` fonctionne sur une pull request.
+15. Un diff impossible produit un job `skipped`.
+16. `run_if` et `when` sont évalués ensemble.
+17. Une matrix produit le produit cartésien attendu.
+18. `exclude` retire les variantes correspondantes.
+19. `include` ajoute les variantes demandées.
+20. Une matrix dépassant 50 variantes est refusée.
+21. Un pipeline dépassant 200 jobs runtime est refusé.
+22. Une dépendance vers un job matrix attend toutes ses variantes.
+23. Le nom affiché d'un job peut utiliser `matrix`.
+24. L'identifiant YAML d'un job reste statique.
+25. Un réseau isolé est créé pour chaque job avec services.
+26. Les services sont accessibles par DNS interne.
+27. Aucun port de service n'est publié sur l'hôte.
+28. Un service peut changer son port via `command`.
+29. Rustkins attend les healthchecks avant les steps.
+30. Un service unhealthy fait échouer le job.
+31. Les conteneurs, réseaux et volumes temporaires sont nettoyés.
+32. Un cache exact est restauré.
+33. Un cache de fallback est restauré par préfixe.
+34. Le scope branch, pipeline et project est respecté.
+35. Une clé de cache existante n'est jamais écrasée.
+36. Un cache est sauvegardé après success ou warning.
+37. Une erreur de cache ne fait pas échouer le job.
+38. Les artifacts nommés sont uploadés.
+39. La politique `artifacts[].when` est respectée.
+40. La rétention demandée est limitée par la politique Rustkins.
+41. `artifact_download.auto` conserve le comportement automatique.
+42. Un artifact peut être téléchargé sélectivement.
+43. Les artifacts matrix sont restaurés dans des sous-dossiers distincts.
+44. Un environnement doit exister avant le run.
+45. Un job lié à un environnement est enregistré comme déploiement.
+46. Un seul déploiement actif est autorisé par environnement.
+47. Les déploiements suivants attendent en FIFO.
+48. Les protections d'environnement sont appliquées côté Rustkins.
+49. Les triggers sur tags fonctionnent.
+50. Les triggers pull request fonctionnent.
+51. Le checkout `head` fonctionne.
+52. Le checkout `merge` fonctionne.
+53. Un conflit de merge termine le run avec `merge_conflict`.
+54. Les inputs manuels sont validés.
+55. Les inputs API sont validés.
+56. Les valeurs `matrix`, `inputs` et `vars` sont interpolées.
+57. Les expressions libres sont rejetées.
+58. Les jobs de déploiement Kubernetes et Swarm peuvent être réalisés avec des CLI ordinaires.
+59. La politique `retry.worker_loss` héritée de v1 garde `never` par défaut et n'autorise la relance d'un Worker perdu après autorisation durable du démarrage qu'avec `unsafe` explicite.
+
+---
+
+## 38. Évolutions futures
+
+Les fonctionnalités suivantes pourront être étudiées dans une version ultérieure :
+
+* langage d'expression typé ;
+* opérateurs booléens ;
+* fonctions d'interpolation ;
+* matrix dynamique ;
+* réutilisation de jobs ;
+* templates de pipelines ;
+* composants de pipeline ;
+* services persistants partagés ;
+* cache distribué inter-projets contrôlé ;
+* politiques avancées de cache ;
+* DSL de déploiement ;
+* rollback intégré ;
+* approbations déclaratives ;
+* priorités et quotas ;
+* affinités de workers ;
+* images prébuildées Rustkins ;
+* registry interne.
+
+---
+
+## 39. Résumé
+
+La version 2 transforme la spécification Rustkins en format CI/CD avancé tout en conservant un modèle déclaratif contrôlable.
+
+Principes structurants :
+
+```text
+- compatibilité avec les versions précédentes
+- secrets référencés, jamais stockés dans Git
+- interpolation volontairement limitée
+- conditions when sans expressions libres
+- matrix statique avec limites strictes
+- fan-in automatique
+- services temporaires sur réseau isolé
+- aucun port publié sur l'hôte
+- cache immuable et non bloquant
+- artifacts nommés et téléchargements sélectifs
+- environnements créés et protégés côté Rustkins
+- déploiements exécutés comme jobs classiques
+- pull requests sécurisées
+- PostgreSQL reste la source de vérité runtime
+```

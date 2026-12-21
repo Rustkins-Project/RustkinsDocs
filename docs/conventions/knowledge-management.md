@@ -39,7 +39,9 @@ Les domaines documentaires sont regroupés dans `docs/`. L'index `INDEX.md`, les
   Point d'entrée : [index de gestion de projet](../project-management/README.md) ; les règles sont réparties par thème dans ce dossier.
 - `research/` : études exploratoires et POC sans caractère officiel.
 
-**Ne pas dédoubler les documents par version par défaut.** Utiliser `applies_to` dans les documents de connaissance et les ADR ; conserver des spécifications versionnées lorsque le contrat diffère. La **version YAML d'un pipeline** est distincte de la **version du produit**.
+**Ne pas dédoubler les documents par version par défaut.** Utiliser `applies_to` dans les documents de connaissance et les ADR ; conserver des spécifications versionnées lorsque le contrat diffère.
+
+**Versionnement des pipelines.** La numérotation des contrats YAML commence à `0` et suit la version du produit qui les introduit. Une nouvelle version du produit n'impose pas un nouveau contrat si le format reste inchangé. Le contrat YAML reste identifié indépendamment de la version de l'application. La rétrocompatibilité est définie dans chaque [spécification YAML](../specifications/README.md#formats-de-pipeline).
 
 ## 3. Niveaux d'autorité
 
@@ -73,7 +75,7 @@ Les modifications structurantes des spécifications, de l'architecture et des co
 - Les ADR, connaissances et runbooks utilisent leurs schémas respectifs dans `schemas/`. Les runbooks sous `docs/operations/` portent un ID `RUN-xxxx`, `type: operation`, et suivent `templates/runbook.md`.
 - Les autres documents Markdown de référence sous `docs/` utilisent le frontmatter YAML de `schemas/document.schema.json` et le modèle `templates/document.md`, à l'exception de **tous les fichiers `README.md`**, réservés à la navigation et sans métadonnées. `README.md` et `INDEX.md` à la racine sont également exemptés. Un document métier ou normatif (comme la gestion de projet) utilise un nom dédié (`project-management.md`) plutôt que `README.md`.
 - Les métadonnées documentaires incluent `id`, `title`, `type`, `status`, `summary`, `topics` et `applies_to`. Les champs de références et `specification_version` sont facultatifs.
-- `applies_to` décrit la version **du produit Rustkins** : `V0`, `V1`, `V2`, `V3` ou `all` seul. `specification_version` peut décrire la version d'un contrat YAML distinct.
+- `applies_to` décrit la version **du produit Rustkins** : `V0`, `V1`, `V2`, `V3` ou `all` seul. `specification_version` peut décrire la version d'un contrat YAML distinct (chaîne de caractères, par exemple `"0"` pour le premier contrat).
 - Pour les ADR, un principe applicable dès V0 et conservé en V1 reçoit `applies_to: [all]` : il vaut aussi pour les versions futures tant qu'une décision approuvée ne le remplace pas. Ne pas utiliser `[all]` pour un mécanisme introduit seulement en V1 ou après, car cela l'appliquerait à tort à V0.
 - `draft` est le statut par défaut d'un document historique sans validation explicite ; `approved` exige une validation effective selon les règles d'équipe. Le fait d'être déjà dans `main` ne prouve pas à lui seul cette validation.
 - Les identifiants `DOC-xxxx`, `RUN-xxxx`, `ADR-xxxx` et `KNOW-xxxx` sont uniques et stables. Les valeurs `0000` sont réservées aux templates. Ne pas réattribuer un identifiant déjà publié, y compris après retrait du frontmatter d'un ancien README. Le validateur vérifie le frontmatter, l'unicité, les références et les liens ; les autorisations de revue restent du ressort de GitHub.

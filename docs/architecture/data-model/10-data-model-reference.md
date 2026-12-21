@@ -204,7 +204,7 @@ Created for one Git SHA.
 Stores
 
 -   YAML
--   YAML specification version (v1 or v2 in product V1)
+-   YAML specification version (declared by the pipeline)
 -   validation result
 -   hash
 
@@ -347,7 +347,7 @@ request can replay the acceptance without granting a second
 authorization.
 
 When an authorized Worker is lost without a confirmed result, the
-attempt is `indeterminate`. With YAML v2 `retry.worker_loss: unsafe`,
+attempt is `indeterminate`. With YAML v1 `retry.worker_loss: unsafe`,
 a new attempt may start while this record remains available for audit.
 A late result from the older attempt cannot change the current one.
 
@@ -590,8 +590,7 @@ LogEvent is a transient RabbitMQ/SSE message and has no database key.
 
 -   `pipeline_id`, `git_sha`: owning Pipeline and Git revision.
 -   `yaml_hash`, `yaml_content`: content hash and original source.
--   `specification_version`: top-level YAML `version`, independently of
-    the product version; product V1 accepts YAML v1 and v2.
+-   `specification_version`: top-level YAML `version`; `0` is a valid explicit version.
 -   `validation_status`, `validation_errors_json`: validation outcome
     and structured errors.
 -   `created_at`: immutable snapshot creation.
