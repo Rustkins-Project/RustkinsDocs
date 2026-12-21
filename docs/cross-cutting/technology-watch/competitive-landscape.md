@@ -171,7 +171,7 @@ Aucun projet Rust ne propose aujourd'hui une **plateforme CI/CD complète auto-h
 
 - **Avantages de Rustkins dès la V1** : placement selon les ressources libres du nœud et file durable avec retry, DLQ et idempotence (presque aucun concurrent ne les fait nativement), retry automatique (absent de GitHub Actions), le tout open source, auto-hébergé et sans forge imposée.
 - **Rattrapage en V2** : services, cache, secrets, matrix, `when: changed`, Kubernetes. Ces fonctions sont standard chez tous les concurrents : elles ne différencient pas, mais leur absence bloque l'adoption.
-- **Ajouts V2** : cache des couches Docker (distinct du cache déclaratif de fichiers de la spécification YAML v3) et actions officielles pour les outils de base.
+- **Ajouts V2** : cache des couches Docker (distinct du cache déclaratif de fichiers de la spécification YAML v2) et actions officielles pour les outils de base.
 - **Non prévus** : détection des tests instables, découpage des tests selon leur durée. Ce sont les arguments de vente de CircleCI ; à évaluer pour la V3 (proposition, pas une décision).
 - **Oxide CI** est le seul projet Rust comparable (Tokio, agents via NATS, plugins natifs et Wasm), mais il reste une alpha sans offre de service.
 

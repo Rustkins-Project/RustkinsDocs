@@ -99,18 +99,25 @@ Construire le socle du moteur CI.
 Rustkins doit être capable d'exécuter :
 
 ```yaml
+version: 0
+name: Backend CI
+on:
+  manual: {}
 jobs:
   build:
     image: node:22
     steps:
-      - npm install
-      - npm run build
+      - name: Install dependencies
+        run: npm install
+      - name: Build application
+        run: npm run build
 
   test:
     image: node:22
     needs: [build]
     steps:
-      - npm test
+      - name: Run tests
+        run: npm test
 ```
 
 ---

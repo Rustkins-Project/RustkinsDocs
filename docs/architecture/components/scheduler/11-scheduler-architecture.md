@@ -265,13 +265,13 @@ resolve this state.
 
 Automatic retries apply by default only to failures before start
 authorization. Once `job.start.accepted` is committed, a lost outcome
-becomes `indeterminate` without retry. YAML v2 permits an explicit
+becomes `indeterminate` without retry. YAML v1 permits an explicit
 `retry.worker_loss: unsafe` per job: on Worker loss, record the old
 attempt as `indeterminate` and schedule a new attempt if the global
 three-attempt limit permits. The JobRun becomes `retrying`; a late
 result from the old attempt remains audit data and cannot overwrite
 the current attempt. This option can repeat external effects. V0 and
-YAML v1 use the safe default `never`.
+YAML v0 use the safe default `never`.
 
 Policy
 
@@ -434,7 +434,7 @@ before marking Workers offline.
 Worker unavailable
 
 Before authorization: retry or `dead_lettered`. After authorization:
-`indeterminate` by default; retry only with explicit YAML v2
+`indeterminate` by default; retry only with explicit YAML v1
 `retry.worker_loss: unsafe` and remaining attempts.
 
 Oversized Job

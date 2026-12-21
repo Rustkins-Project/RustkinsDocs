@@ -304,7 +304,7 @@ instead of `failed`.
 
 Infrastructure failures follow the default automatic retry policy only
 when no start authorization was committed. An authorized Worker loss
-may be retried only with YAML v2 `retry.worker_loss: unsafe`.
+may be retried only with YAML v1 `retry.worker_loss: unsafe`.
 
 ### retrying
 
@@ -322,7 +322,7 @@ Start was authorized, but the result is unknown after Worker loss or
 cancellation timeout. By default no retry is dispatched. A late result
 from the original attempt can settle the state; otherwise an operator
 must check external effects before any new execution is considered.
-With YAML v2 `retry.worker_loss: unsafe`, only Worker loss permits
+With YAML v1 `retry.worker_loss: unsafe`, only Worker loss permits
 another attempt; the original attempt remains `indeterminate` in the
 audit history.
 
@@ -413,7 +413,7 @@ Attempt 3 -> 5 min
 
 Retry infrastructure failures automatically by default only when start
 was never authorized. A lost result after authorization becomes
-`indeterminate` even when attempts remain. YAML v2
+`indeterminate` even when attempts remain. YAML v1
 `retry.worker_loss: unsafe` explicitly permits a new attempt after
 authorized Worker loss, up to the global three-attempt limit. The old
 attempt stays `indeterminate` in the audit history; a late result

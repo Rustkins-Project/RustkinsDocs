@@ -316,7 +316,7 @@ Rules:
     checks whether start authorization was committed. Before
     authorization, the job can be reassigned. After authorization, its
     outcome becomes `indeterminate` and it is not automatically retried
-    by default. YAML v2 `retry.worker_loss: unsafe` allows a new attempt
+    by default. YAML v1 `retry.worker_loss: unsafe` allows a new attempt
     within the global limit.
 -   The Scheduler validates the sender, the attempt and the state
     transition, writes the state, then ACKs the event after commit.
@@ -496,12 +496,12 @@ Non retryable
 -   Known failure reported after authorization: `failed`, without an
     automatic worker-loss retry
 
-YAML v2 jobs may explicitly set `retry.worker_loss: unsafe`. After an
+YAML v1 jobs may explicitly set `retry.worker_loss: unsafe`. After an
 authorized Worker is lost, the Scheduler then records the old attempt as
 `indeterminate` and schedules another within the three-attempt limit.
 Late events for the old attempt are retained for audit and cannot change
 the current attempt. External effects may be repeated. The default is
-`retry.worker_loss: never`; V0 and YAML v1 always use that default.
+`retry.worker_loss: never`; V0 and YAML v0 always use that default.
 
 ------------------------------------------------------------------------
 
@@ -553,7 +553,7 @@ Once a start was authorized, a lost outcome becomes `indeterminate` and
 no new attempt is dispatched. The Scheduler can accept a late
 `job.finished` from that original Worker and attempt to resolve the
 state. Dependent jobs do not run while the outcome remains unknown.
-With YAML v2 `retry.worker_loss: unsafe`, the old attempt stays in the
+With YAML v1 `retry.worker_loss: unsafe`, the old attempt stays in the
 audit history while a new attempt may be dispatched.
 
 ------------------------------------------------------------------------
@@ -582,7 +582,7 @@ Workers execute only received jobs.
     `dead_lettered`
 -   if start was authorized and no result was confirmed: `indeterminate`
     with no automatic retry by default; a late result may resolve it
--   with YAML v2 `retry.worker_loss: unsafe`: record the old attempt as
+-   with YAML v1 `retry.worker_loss: unsafe`: record the old attempt as
     `indeterminate` and retry if attempts remain; ignore its late result
     for the current attempt
 

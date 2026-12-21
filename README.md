@@ -30,7 +30,7 @@ Référentiel documentaire et mémoire collective de **Rustkins** : spécificati
 ## Règles essentielles
 
 1. Rechercher un document existant avant d'en créer un nouveau ; mettre à jour la source canonique.
-2. Ne pas confondre **version du produit** (V0, V1, V2…) et **version de la syntaxe YAML** (v1, v2, v3…).
+2. Aligner la numérotation initiale de la **version du produit** (V0, V1, V2…) et du **contrat YAML** (v0, v1, v2…), tout en conservant des versions distinctes : le produit peut accepter des contrats antérieurs.
 3. Préciser la version concernée lorsque le comportement diffère selon les versions.
 4. Les connaissances sont publiables **sans revue obligatoire** ; une ADR exige **au moins une approbation d'un autre membre** avant fusion.
 5. Les propositions et recherches ne sont pas des décisions officielles.

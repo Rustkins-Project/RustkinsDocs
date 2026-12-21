@@ -15,7 +15,7 @@ references: ["https://github.com/Rustkins-Project/RustkinsDocs/pull/23", "https:
 
 ## Contexte
 
-Les demandes de run, l'état du DAG et les résultats doivent rester consultables après une panne ou un redémarrage de RabbitMQ. Le broker livre des ordres et des événements de manière asynchrone ; sa file ne constitue pas un historique fiable des transitions métier. Les vues V0 et V1 ainsi que la spécification YAML v3 décrivent PostgreSQL comme source de vérité de l'exécution.
+Les demandes de run, l'état du DAG et les résultats doivent rester consultables après une panne ou un redémarrage de RabbitMQ. Le broker livre des ordres et des événements de manière asynchrone ; sa file ne constitue pas un historique fiable des transitions métier. Les vues V0 et V1 ainsi que la spécification YAML v2 décrivent PostgreSQL comme source de vérité de l'exécution.
 
 Cette ADR concerne la responsabilité des deux systèmes. La frontière de confiance des Workers et la propriété des écritures d'exécution sont traitées dans [ADR-0001](ADR-0001-worker-scheduler-communication.md).
 
@@ -47,4 +47,4 @@ Ces alternatives explicitent l'arbitrage ; les documents historiques ne prouvent
 
 - [Vue V0](../docs/versions/v0/overview.md#9-contrat-de-communication-entre-services) et [vue V1](../docs/versions/v1/overview.md#9-contrat-de-communication-entre-services).
 - [Architecture du runtime](../docs/architecture/components/01-runtime-lifecycle.md) et [architecture RabbitMQ](../docs/architecture/components/messaging/02-rabbitmq-architecture.md).
-- [Modèle de données V1](../docs/architecture/data-model/10-data-model-reference.md) et [spécification YAML v3](../docs/specifications/pipeline/yaml-v3.md).
+- [Modèle de données V1](../docs/architecture/data-model/10-data-model-reference.md) et [spécification YAML v2](../docs/specifications/pipeline/yaml-v2.md).
